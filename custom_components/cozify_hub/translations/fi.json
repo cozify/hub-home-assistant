@@ -1,0 +1,43 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Yhdistä Cozify HUB",
+        "description": "Anna Cozify-tilisi sähköpostiosoite. Saat kirjautumiskoodin sähköpostiisi.\n\nCozify tukee tätä integraatiota mahdollisuuksien mukaan. Se on Cozifyn panos ekosysteemiin ja avoin yhteisön jatkokehitykselle.",
+        "data": {
+          "email": "Sähköpostiosoite"
+        }
+      },
+      "otp": {
+        "title": "Syötä kirjautumiskoodi",
+        "description": "Kirjautumiskoodi on lähetetty osoitteeseen {email}. Syötä koodi alle.",
+        "data": {
+          "otp": "Kirjautumiskoodi"
+        }
+      },
+      "select_hub": {
+        "title": "Valitse HUB",
+        "description": "Tilillä on useita HUB-laitteita. Valitse konfiguroitava.",
+        "data": {
+          "hub": "Cozify HUB"
+        }
+      },
+      "hub_ip": {
+        "title": "HUB:n IP-osoite",
+        "description": "Automaattinen IP-osoitteen haku epäonnistui. Anna HUB:n paikallinen IP-osoite (löytyy reitittimestä tai Cozify-sovelluksesta).",
+        "data": {
+          "hub_ip": "HUB:n IP-osoite (esim. 192.0.2.75)"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Yhteys epäonnistui. Tarkista IP-osoite ja verkko.",
+      "invalid_auth": "Virheellinen kirjautumiskoodi.",
+      "no_hubs": "Tililtä ei löytynyt HUB-laitteita.",
+      "unknown": "Odottamaton virhe. Tarkista lokit."
+    },
+    "abort": {
+      "already_configured": "Tämä Cozify HUB on jo konfiguroitu."
+    }
+  }
+}

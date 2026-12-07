@@ -1,0 +1,43 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Anslut en Cozify HUB",
+        "description": "Ange e-postadressen till ditt Cozify-konto. En inloggningskod skickas dit.\n\nCozify stöder den här integrationen i mån av möjlighet. Den är Cozifys bidrag till ekosystemet och öppen för vidareutveckling av communityn.",
+        "data": {
+          "email": "E-postadress"
+        }
+      },
+      "otp": {
+        "title": "Ange inloggningskoden",
+        "description": "En inloggningskod skickades till {email}. Ange den nedan.",
+        "data": {
+          "otp": "Inloggningskod"
+        }
+      },
+      "select_hub": {
+        "title": "Välj HUB",
+        "description": "Kontot har flera HUB-enheter. Välj den som ska konfigureras.",
+        "data": {
+          "hub": "Cozify HUB"
+        }
+      },
+      "hub_ip": {
+        "title": "HUB:ens IP-adress",
+        "description": "HUB:ens adress kunde inte hittas automatiskt. Ange dess lokala IP-adress (visas i routern eller i Cozify-appen).",
+        "data": {
+          "hub_ip": "HUB:ens IP-adress (t.ex. 192.0.2.75)"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Anslutningen misslyckades. Kontrollera IP-adressen och nätverket.",
+      "invalid_auth": "Fel inloggningskod.",
+      "no_hubs": "Inga HUB-enheter hittades på kontot.",
+      "unknown": "Oväntat fel. Se loggarna."
+    },
+    "abort": {
+      "already_configured": "Den här Cozify HUB är redan konfigurerad."
+    }
+  }
+}

@@ -1,0 +1,16 @@
+name: Feature request
+description: Suggest a device, a feature or an improvement
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What you would like to do
+      description: The problem or use case, and what would solve it.
+    validations:
+      required: true
+  - type: textarea
+    id: devices
+    attributes:
+      label: Devices involved
+      description: Device types or models, if the request concerns specific devices.
