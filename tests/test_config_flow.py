@@ -87,6 +87,10 @@ async def test_reauth_replaces_the_keys(hass, cloud, hub_api):
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"otp": "123456"})
     assert result["type"] is FlowResultType.ABORT and result["reason"] == "reauth_successful"
     assert entry.data["hub_token"] == "hub-key" and entry.data["cloud_token"] == "cloud-token"
+    # the reauth reloaded the entry: unload it, so its coordinator leaves no timer behind
+    await hass.async_block_till_done()
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
 
 
 async def test_reauth_with_an_account_without_the_hub(hass, cloud):
