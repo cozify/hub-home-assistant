@@ -17,7 +17,7 @@
       },
       "hub_ip": {
         "title": "The HUB's IP address",
-        "description": "Enter the HUB's local IP address. It is shown in your router or in the Cozify app.",
+        "description": "Enter the local IP address of {hub_name}: it is shown in your router or in the Cozify app. Home Assistant checks that this HUB answers at it.",
         "data": {
           "hub_ip": "The HUB's IP address (e.g. 192.0.2.75)"
         }
@@ -28,20 +28,32 @@
         "data": {
           "email": "E-mail address"
         }
+      },
+      "pick_hub": {
+        "title": "Choose the HUB",
+        "description": "These HUBs on your Cozify account are not set up yet. The address shown is where the HUB was found on your network; a HUB without one asks for its address next.",
+        "data": {
+          "hub_id": "HUB"
+        }
       }
     },
     "error": {
-      "cannot_connect": "Could not connect. Check the IP address and the network.",
+      "cannot_connect": "Could not connect to the Cozify cloud. Check the network and try again.",
       "invalid_auth": "Wrong sign-in code.",
       "no_hubs": "No HUBs were found on the account.",
       "unknown": "Unexpected error. See the logs.",
       "invalid_email": "The Cozify cloud did not accept this e-mail address.",
-      "hub_not_on_account": "This HUB is not on the Cozify account you signed in with."
+      "hub_not_on_account": "This HUB answers at this address, but it is not on the Cozify account you signed in with.",
+      "hub_not_found": "Nothing answers at this address. Check the IP address and that the HUB is on the same network as Home Assistant.",
+      "not_a_hub": "Something answers at this address, but it is not a Cozify HUB.",
+      "wrong_hub": "A different HUB answers at this address. Enter the address of the HUB you chose.",
+      "cloud_incomplete": "The Cozify cloud did not list all of the account's HUBs. Try again in a moment."
     },
     "abort": {
-      "already_configured": "This Cozify HUB is already set up.",
+      "already_configured": "This Cozify HUB is already set up. Its address has been updated if it had changed.",
       "reauth_successful": "Signed in again.",
-      "hub_not_on_account": "This HUB is not on the Cozify account you signed in with."
+      "hub_not_on_account": "This HUB is not on the Cozify account you signed in with.",
+      "cloud_incomplete": "The Cozify cloud did not list all of the account's HUBs. Try again in a moment."
     }
   }
 }

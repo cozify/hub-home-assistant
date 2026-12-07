@@ -53,8 +53,15 @@ rules:
   # Gold
   devices: done
   diagnostics: todo
-  discovery: todo
-  discovery-update-info: todo
+  discovery:
+    status: todo
+    comment: >-
+      The setup finds the account's hubs on the local network through the Cozify cloud's LAN address lookup, checked
+      with each hub's own GET /hub, but Home Assistant cannot discover a hub by itself: its _cozify._tcp announcement
+      carries no vendor or model to match it by (and Cozify HAN readers announce the same service type).
+  discovery-update-info:
+    status: todo
+    comment: Needs discovery; until then a changed address is taken by adding the hub again.
   docs-data-update: done
   docs-examples: todo
   docs-known-limitations: todo

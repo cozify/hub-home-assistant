@@ -17,7 +17,7 @@
       },
       "hub_ip": {
         "title": "HUB:n IP-osoite",
-        "description": "Anna HUB:n paikallinen IP-osoite. Sen näet reitittimestä tai Cozify-sovelluksesta.",
+        "description": "Anna laitteen {hub_name} paikallinen IP-osoite: sen näet reitittimestä tai Cozify-sovelluksesta. Home Assistant tarkistaa, että juuri tämä HUB vastaa osoitteessa.",
         "data": {
           "hub_ip": "HUB:n IP-osoite (esim. 192.0.2.75)"
         }
@@ -28,20 +28,32 @@
         "data": {
           "email": "Sähköpostiosoite"
         }
+      },
+      "pick_hub": {
+        "title": "Valitse HUB",
+        "description": "Nämä Cozify-tilisi HUBit eivät ole vielä käytössä Home Assistantissa. Näkyvä osoite on se, josta HUB löytyi verkostasi; jos osoitetta ei ole, se kysytään seuraavaksi.",
+        "data": {
+          "hub_id": "HUB"
+        }
       }
     },
     "error": {
-      "cannot_connect": "Yhteys epäonnistui. Tarkista IP-osoite ja verkko.",
+      "cannot_connect": "Yhteys Cozify-pilveen epäonnistui. Tarkista verkko ja yritä uudelleen.",
       "invalid_auth": "Virheellinen kirjautumiskoodi.",
       "no_hubs": "Tililtä ei löytynyt HUB-laitteita.",
       "unknown": "Odottamaton virhe. Tarkista lokit.",
       "invalid_email": "Cozify-pilvi ei hyväksynyt tätä sähköpostiosoitetta.",
-      "hub_not_on_account": "Tämä HUB ei ole Cozify-tilillä, jolla kirjauduit."
+      "hub_not_on_account": "Osoitteessa vastaa HUB, mutta se ei ole Cozify-tilillä, jolla kirjauduit.",
+      "hub_not_found": "Osoitteessa ei vastaa mikään. Tarkista IP-osoite ja että HUB on samassa verkossa kuin Home Assistant.",
+      "not_a_hub": "Osoitteessa vastaa jokin laite, mutta se ei ole Cozify HUB.",
+      "wrong_hub": "Osoitteessa vastaa eri HUB. Anna valitsemasi HUB:n osoite.",
+      "cloud_incomplete": "Cozify-pilvi ei listannut kaikkia tilin HUBeja. Yritä hetken päästä uudelleen."
     },
     "abort": {
-      "already_configured": "Tämä Cozify HUB on jo konfiguroitu.",
+      "already_configured": "Tämä Cozify HUB on jo käytössä. Sen osoite päivitettiin, jos se oli muuttunut.",
       "reauth_successful": "Kirjautuminen onnistui.",
-      "hub_not_on_account": "Tämä HUB ei ole Cozify-tilillä, jolla kirjauduit."
+      "hub_not_on_account": "Tämä HUB ei ole Cozify-tilillä, jolla kirjauduit.",
+      "cloud_incomplete": "Cozify-pilvi ei listannut kaikkia tilin HUBeja. Yritä hetken päästä uudelleen."
     }
   }
 }

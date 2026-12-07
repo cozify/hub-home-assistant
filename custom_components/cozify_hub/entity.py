@@ -8,7 +8,7 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .api import CozifyHubApiError, CozifyHubAuthError
-from .const import DOMAIN, MANUFACTURER
+from .const import CONF_HUB_ID, DOMAIN, MANUFACTURER
 from .coordinator import CozifyHubCoordinator
 
 
@@ -51,10 +51,15 @@ class CozifyHubEntity(CoordinatorEntity[CozifyHubCoordinator]):
 
     @property
     def device_info(self) -> DeviceInfo:
-        return DeviceInfo(
+        info = DeviceInfo(
             identifiers={(DOMAIN, self._device_id)},
             name=self._device.get("name"),
             manufacturer=self._device.get("manufacturer", MANUFACTURER),
             model=self._device.get("model"),
             suggested_area=self._device.get("room_name"),
         )
+        entry = self.coordinator.config_entry
+        hub_id = entry.data.get(CONF_HUB_ID) or entry.unique_id if entry else None
+        if hub_id and hub_id != self._device_id:
+            info["via_device"] = (DOMAIN, hub_id)  # the hub's own device, made at setup
+        return info

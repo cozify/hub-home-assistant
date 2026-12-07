@@ -6,7 +6,7 @@ PUT /cc/1.14/devices/command with [{"id": ..., "type": "CMD_DEVICE", "state": {"
 import math
 
 import pytest
-from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 
 from .common import MockConfigEntry
 from .conftest import HUB_ID, HUB_URL, entry_data
@@ -274,3 +274,18 @@ def test_temperature_only_from_a_thermometer():
     assert not _is_thermometer("STATE_LIGHT", ["TEMPERATURE", "COLOR_TEMP"])
     assert not _is_thermometer("STATE_SOCKET", ["COLOR_TEMP"])
     assert _is_thermometer("STATE_SOCKET", ["COLOR_TEMP", "TEMPERATURE"])
+
+
+async def test_the_hub_is_a_device_and_its_devices_are_connected_via_it(hass, hub_http, ids):
+    """The hub's own device has its hub id as identifier, its name and firmware from GET /hub; each device on it
+    points to it and keeps its own identifier (its id on the hub)."""
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    registered = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+    devices = {next(iter(d.identifiers)): d for d in registered}
+    hub = devices[(DOMAIN, HUB_ID)]
+    assert hub.name == "Home hub" and hub.sw_version == "1.14.12.20" and hub.manufacturer == "Cozify"
+    plug = devices[(DOMAIN, "dev-plug")]
+    assert plug.identifiers == {(DOMAIN, "dev-plug")} and plug.via_device_id == hub.id
+    assert hub.via_device_id is None
+    assert all(d.via_device_id == hub.id for key, d in devices.items() if key != (DOMAIN, HUB_ID))
+    assert "dev-plug" in ids and "dev-plug_active_power" in ids  # entity unique ids as before

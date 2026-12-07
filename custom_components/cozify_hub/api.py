@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import ipaddress
+import json
 import logging
 from typing import Any
 from urllib.parse import urlencode
@@ -55,6 +58,25 @@ def cloud_urls(hub_version: str | None = None, api_environment: str = API_ENVIRO
     return [CLOUD_URL, CLOUD_URL_LEGACY]
 
 
+def hub_key_claims(hub_key: str) -> dict[str, Any]:
+    """The claims of a hub key (a JWT): ``hub_id``, ``hub_name``, ``role`` and so on. Read without verifying the
+    signature, only to show the account's hubs by name; an unreadable key gives no claims."""
+    try:
+        payload = str(hub_key).split(".")[1]
+        claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+    except (IndexError, ValueError, TypeError):
+        return {}
+    return claims if isinstance(claims, dict) else {}
+
+
+def _ipv4(value: Any) -> str | None:
+    """The address as a string if it is an IPv4 address, else None."""
+    try:
+        return str(ipaddress.IPv4Address(str(value).strip())) if isinstance(value, str) else None
+    except ValueError:
+        return None
+
+
 class CozifyHubApiError(Exception):
     """Base exception for Cozify HUB API errors."""
 
@@ -91,6 +113,7 @@ class CozifyHubApi:
         self._hub_host = hub_host
         self._api_environment = api_environment
         self.hub_version = hub_version
+        self.hub_info: dict[str, Any] = {}  # the hub's last description (GET /hub): hubId, name, version, ...
         self._cloud_base_url = cloud_urls(hub_version, api_environment)[0]
         self._api_version = api_version(hub_version)
 
@@ -135,6 +158,8 @@ class CozifyHubApi:
     async def refresh_version(self) -> str | None:
         """Read the hub's firmware version again and use the API prefix and cloud it implies."""
         info = await self.get_hub_info()
+        if isinstance(info, dict):
+            self.hub_info = info
         version = info.get("version") if isinstance(info, dict) else None
         if version and version != self.hub_version:
             _LOGGER.info("Cozify HUB firmware %s → %s: hub API %s", self.hub_version, version, api_version(version))
@@ -282,6 +307,7 @@ class CozifyHubAuth:
                  api_environment: str = API_ENVIRONMENT_PRODUCTION, hub_version: str | None = None) -> None:
         self._session = session
         self._urls = cloud_urls(hub_version, api_environment)
+        self.all_keys_answered = True  # whether every cloud address answered the last get_all_hub_keys
 
     async def _call(self, method: str, path: str, *, data: str | None = None,
                     headers: dict | None = None, as_json: bool = False) -> Any:
@@ -329,15 +355,47 @@ class CozifyHubAuth:
         """The account's hub keys from every cloud address, merged: each cloud lists the hubs that talk to it.
         An address that fails is skipped."""
         keys: dict[str, str] = {}
+        self.all_keys_answered = True
         for base in self._urls:
             try:
                 async with self._session.get(f"{base}/user/hubkeys", headers={"Authorization": cloud_token},
                                              timeout=TIMEOUT) as resp:
                     if resp.status < 400:
-                        keys.update(await resp.json(content_type=None) or {})
+                        answer = await resp.json(content_type=None) or {}
+                        if not isinstance(answer, dict):
+                            raise ValueError("not a key list")
+                        keys.update(answer)
+                    else:
+                        self.all_keys_answered = False
             except (TimeoutError, aiohttp.ClientError, ValueError) as err:
                 _LOGGER.debug("Hub keys from %s: %s", base, err)
+                self.all_keys_answered = False
         return keys
+
+    async def get_lan_addresses(self, cloud_token: str) -> list[str]:
+        """Candidate LAN addresses of hubs, from every cloud address, merged (``GET /hub/lan_ip``).
+
+        The cloud answers with the LAN addresses the hubs behind the caller's public address last reported, without
+        saying which hub is which or whose it is: each address must be identified with the hub's local /hub. Only
+        IPv4 addresses are kept; an address that fails or answers something else adds nothing.
+        """
+        found: list[str] = []
+        for base in self._urls:
+            try:
+                async with self._session.get(f"{base}/hub/lan_ip", headers={"Authorization": cloud_token},
+                                             timeout=TIMEOUT) as resp:
+                    if resp.status >= 400:
+                        _LOGGER.debug("LAN addresses from %s: %s", base, resp.status)
+                        continue
+                    answer = await resp.json(content_type=None)
+            except (TimeoutError, aiohttp.ClientError, ValueError) as err:
+                _LOGGER.debug("LAN addresses from %s: %s", base, err)
+                continue
+            for value in answer if isinstance(answer, list) else []:
+                address = _ipv4(value)
+                if address and address not in found:
+                    found.append(address)
+        return found
 
     async def get_hub_info_local(self, hub_host: str) -> dict[str, Any]:
         """The hub's own description from its local /hub endpoint (no key needed)."""
@@ -346,7 +404,10 @@ class CozifyHubAuth:
             async with self._session.get(url, timeout=LOCAL_INFO_TIMEOUT) as resp:
                 if resp.status < 400:
                     data = await resp.json(content_type=None)
-                    return {"online": True, "reachable": True, **data}
-                return {"online": False, "reachable": True}
+                    if isinstance(data, dict):
+                        return {"online": True, "reachable": True, **data}
+                return {"online": False, "reachable": True}  # something answers, but not as a hub
+        except ValueError:
+            return {"online": False, "reachable": True}
         except (TimeoutError, aiohttp.ClientError):
             return {"online": False, "reachable": False}

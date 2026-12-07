@@ -10,6 +10,7 @@ from custom_components.cozify_hub.api import (
     CozifyHubConnectionError,
     api_version,
     cloud_urls,
+    hub_key_claims,
 )
 
 from .conftest import HUB_IP, HUB_URL
@@ -178,6 +179,8 @@ async def test_local_hub_info(session, aioclient_mock):
     ({"status": 503}, {"online": False, "reachable": True}),
     ({"exc": TimeoutError()}, {"online": False, "reachable": False}),
     ({"exc": aiohttp.ClientConnectionError()}, {"online": False, "reachable": False}),
+    ({"text": "<html>a router</html>"}, {"online": False, "reachable": True}),  # answers, but not as a hub
+    ({"json": ["not", "a", "hub"]}, {"online": False, "reachable": True}),
 ])
 async def test_local_hub_info_failures(session, aioclient_mock, answer, expected):
     aioclient_mock.get(f"http://{HUB_IP}:8893/hub", **answer)
@@ -261,3 +264,48 @@ async def test_sign_in_stays_on_the_cloud_that_answered(session, aioclient_mock)
 async def test_sign_in_for_an_older_hub_starts_on_its_cloud(session, aioclient_mock):
     aioclient_mock.get(f"{CLOUD_LEGACY}/user/hubkeys", json={"h": "k"})
     assert await CozifyHubAuth(session, hub_version="1.14.9.1").get_hub_keys("t") == {"h": "k"}
+
+
+# ── finding hubs: key claims, LAN addresses, every cloud's keys ──
+
+def test_hub_key_claims():
+    import base64
+    import json
+    claims = {"hub_id": "00000000-0000-0000-0000-000000000001", "hub_name": "Home", "role": 32}
+    payload = base64.urlsafe_b64encode(json.dumps(claims).encode()).decode().rstrip("=")
+    assert hub_key_claims(f"eyJhbGciOiJIUzUxMiJ9.{payload}.c2ln") == claims
+    assert hub_key_claims("not-a-jwt") == {}
+    assert hub_key_claims("a.!!!.c") == {}
+    assert hub_key_claims("a.WzFd.c") == {}  # [1]: not claims
+    assert hub_key_claims(None) == {}
+
+
+async def test_lan_addresses_from_both_clouds_merged(session, aioclient_mock):
+    aioclient_mock.get(f"{CLOUD}/hub/lan_ip", json=["192.0.2.10", None, "fe80::1", "garbage", 7, " 192.0.2.11 "])
+    aioclient_mock.get(f"{CLOUD_LEGACY}/hub/lan_ip", json=["192.0.2.11", "192.0.2.12"])
+    found = await CozifyHubAuth(session).get_lan_addresses("cloud-token")
+    assert found == ["192.0.2.10", "192.0.2.11", "192.0.2.12"]
+    assert all(call[3]["Authorization"] == "cloud-token" for call in aioclient_mock.mock_calls)
+
+
+@pytest.mark.parametrize("legacy", [{"status": 404}, {"exc": aiohttp.ClientConnectionError()}, {"text": "nope"},
+                                    {"json": {"not": "a list"}}])
+async def test_lan_addresses_a_cloud_that_fails_adds_nothing(session, aioclient_mock, legacy):
+    aioclient_mock.get(f"{CLOUD}/hub/lan_ip", json=["192.0.2.10"])
+    aioclient_mock.get(f"{CLOUD_LEGACY}/hub/lan_ip", **legacy)
+    assert await CozifyHubAuth(session).get_lan_addresses("cloud-token") == ["192.0.2.10"]
+
+
+@pytest.mark.parametrize(("legacy", "answered"), [
+    ({"json": {"hub-2": "key-2"}}, True),
+    ({"status": 500}, False),
+    ({"exc": aiohttp.ClientConnectionError()}, False),
+    ({"json": ["not", "keys"]}, False),
+])
+async def test_every_clouds_keys_and_whether_all_answered(session, aioclient_mock, legacy, answered):
+    aioclient_mock.get(f"{CLOUD}/user/hubkeys", json={"hub-1": "key-1"})
+    aioclient_mock.get(f"{CLOUD_LEGACY}/user/hubkeys", **legacy)
+    auth = CozifyHubAuth(session)
+    keys = await auth.get_all_hub_keys("cloud-token")
+    assert keys == ({"hub-1": "key-1", "hub-2": "key-2"} if answered else {"hub-1": "key-1"})
+    assert auth.all_keys_answered is answered

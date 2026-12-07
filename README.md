@@ -56,17 +56,27 @@ Assistant.
 
 ## Configuration
 
-Settings → Devices & services → Add integration → **Cozify HUB**. The setup asks for three things, one
-step at a time:
+Settings → Devices & services → Add integration → **Cozify HUB**. The setup asks for these, one step at
+a time:
 
 - **E-mail address**: the address you sign in to the Cozify app with. The Cozify cloud mails a sign-in
   code to it.
 - **Sign-in code**: the one-time code in that e-mail. It is single-use and expires quickly; if it has
   expired, start again to get a new one.
-- **The HUB's IP address (e.g. 192.0.2.75)**: the hub's address on your local network. Find it in your
-  router's list of connected devices or in the Cozify app. The hub must be on the Cozify account you
-  signed in with. Give it a fixed address (a DHCP reservation in the router) so it does not change; if
-  it does change, add the hub again with the new address and the existing hub takes it.
+- **HUB**: the hubs on your Cozify account that are not set up in Home Assistant yet, by name, with the
+  local address where each was found. Shown only when there is more than one; a single hub is used
+  without asking. Hubs already set up are not offered. To add another hub of the same account later, add
+  the integration again: only the hubs not yet set up are offered.
+- **The HUB's IP address (e.g. 192.0.2.75)**: asked only when the hub was not found on the local network
+  (for example when it is at another location, or Home Assistant reaches the internet through a
+  different connection than the hub). Find it in your router's list of connected devices or in the Cozify
+  app. Give it a fixed address (a DHCP reservation in the router) so it does not change; if it does
+  change, add the integration again and enter the new address: the existing hub takes it.
+
+Before anything is saved, Home Assistant checks that the hub you chose answers at the address. The errors
+say what went wrong: nothing answers at the address, something that is not a Cozify HUB answers, a
+different hub answers, the hub is not on the account you signed in with, or the Cozify cloud did not list
+all of the account's hubs (try again).
 
 The integration gets the hub's key through the Cozify cloud and then talks to the hub directly on the
 local network.
@@ -79,7 +89,14 @@ is changed on the hub or in your Cozify account.
 
 ## How it works
 
-- Sign-in: e-mail and one-time code → a Cozify cloud token → the hub's own key.
+- Sign-in: e-mail and one-time code → a Cozify cloud token → the hubs' own keys, from both Cozify clouds
+  (one account and one sign-in serve both). The hubs are shown by the name in their key.
+- Finding the hub: the Cozify cloud lists the local addresses of the hubs behind the same public internet
+  address as Home Assistant (`GET /ui/0.2/hub/lan_ip`). Each address is asked who it is
+  (`http://<address>:8893/hub`, no key needed), and only the hubs on your account are used. The hub id
+  from that answer is the hub's identity in Home Assistant.
+- The hub is a device of its own in Home Assistant (name and firmware version from the hub); the devices
+  connected to it are shown as connected via the hub.
 - The hub is polled over its local API, `http://<hub-ip>:8893/cc/<api version>/`, on the local network, every
   10 seconds. A change made from Home Assistant is read back right away.
 - The hub's firmware version picks the API version (`1.14.12.20` → `1.14`) and the Cozify cloud the hub uses
@@ -92,7 +109,9 @@ is changed on the hub or in your Cozify account.
 
 ## Troubleshooting
 
-- **Cannot connect:** check that the hub answers at `http://<hub-ip>:8893/hub` in a browser.
+- **Could not connect to the Cozify cloud:** check Home Assistant's internet connection and try again.
+- **Nothing answers at this address:** check that the hub answers at `http://<hub-ip>:8893/hub` in a
+  browser on the same network as Home Assistant.
 - **Invalid code:** one-time codes are single-use and expire quickly; request a new one.
 - Debug logging in `configuration.yaml`:
   ```yaml
