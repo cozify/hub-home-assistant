@@ -31,6 +31,43 @@ Contributors' guidelines are in `.github/CONTRIBUTING.md`.
 - **Versions:** semantic versioning, `X.Y.Z` (Z fixes, Y features, X needs action from users),
   release candidates `X.Y.Z-rcN`, tags without `v`.
 
+## Quality scale
+
+The target is the [Home Assistant integration quality scale](https://contributors.home-assistant.io/core/quality-scale/),
+one tier at a time: **Bronze now (reached), then Silver, then Gold**. Custom integrations get no tier
+and the Marketplace shows none; the scale is our own bar. Every rule and its state is in
+`custom_components/cozify_hub/quality_scale.yaml` (`done`, `todo`, or `exempt` with a reason).
+hassfest does not read the file for custom integrations, so `tests/test_quality_scale.py` checks that
+every rule is listed and that Bronze has no `todo` (extend the check to each tier as it is reached). A change that breaks a `done`
+rule is a bug; a change that completes a rule updates the file in the same pull request.
+
+**Bronze** (20 rules) is what it takes to be a sound integration: set up from the UI with a config
+flow that tests the connection before creating the entry and allows one entry per hub; setup fails
+cleanly (`ConfigEntryNotReady`) when the hub is unreachable; config-flow tests cover every path;
+per-entry state in `entry.runtime_data`; a shared coordinator; entities with a unique id and
+`has_entity_name`; polling at a sensible interval; brand images; README covering what it is,
+installing and removing. Here it is reached; actions, conditions, triggers, entity event setup and
+dependencies are exempt (there are none).
+
+**To Silver** (reliable in daily use), two rules are left:
+
+- `log-when-unavailable`: log once (info) when the hub stops answering and once when it is back, not
+  on every failed poll.
+- `test-coverage`: above 95 % for the integration's modules (`pytest --cov=custom_components.cozify_hub`),
+  platforms included.
+
+Done already: unloading, entity availability, installation parameters, `PARALLEL_UPDATES`,
+re-authentication, an owner; action exceptions and configuration parameters are exempt for now (no
+actions, no options).
+
+**Then Gold** (the best experience): `diagnostics` (redacted), `reconfiguration-flow` (change the
+hub's address), `discovery` and `discovery-update-info` (find the hub on the network and follow its
+address), `dynamic-devices` and `stale-devices` (devices added to or removed from the hub appear and
+disappear), `entity-translations` with the entity-name language choice as in the HAN integration,
+`exception-translations`, `icon-translations`, `entity-disabled-by-default`, `repair-issues`, and the
+README sections `docs-supported-devices`, `docs-examples`, `docs-use-cases` and
+`docs-known-limitations`. Platinum adds `strict-typing`.
+
 ## Supported Home Assistant versions
 
 The two latest monthly Home Assistant releases are **supported**: their checks block the merge, and a
