@@ -181,6 +181,7 @@ async def test_local_hub_info(session, aioclient_mock):
     ({"exc": aiohttp.ClientConnectionError()}, {"online": False, "reachable": False}),
     ({"text": "<html>a router</html>"}, {"online": False, "reachable": True}),  # answers, but not as a hub
     ({"json": ["not", "a", "hub"]}, {"online": False, "reachable": True}),
+    ({"json": {"hubId": ["x"], "name": "a service"}}, {"online": True, "reachable": True, "name": "a service"}),
 ])
 async def test_local_hub_info_failures(session, aioclient_mock, answer, expected):
     aioclient_mock.get(f"http://{HUB_IP}:8893/hub", **answer)
@@ -301,6 +302,9 @@ async def test_lan_addresses_a_cloud_that_fails_adds_nothing(session, aioclient_
     ({"status": 500}, False),
     ({"exc": aiohttp.ClientConnectionError()}, False),
     ({"json": ["not", "keys"]}, False),
+    ({"json": None}, False),
+    ({"json": 0}, False),
+    ({"json": {"hub-2": "key-2", "hub-3": ["not a key"]}}, True),
 ])
 async def test_every_clouds_keys_and_whether_all_answered(session, aioclient_mock, legacy, answered):
     aioclient_mock.get(f"{CLOUD}/user/hubkeys", json={"hub-1": "key-1"})

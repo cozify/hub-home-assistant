@@ -361,10 +361,10 @@ class CozifyHubAuth:
                 async with self._session.get(f"{base}/user/hubkeys", headers={"Authorization": cloud_token},
                                              timeout=TIMEOUT) as resp:
                     if resp.status < 400:
-                        answer = await resp.json(content_type=None) or {}
-                        if not isinstance(answer, dict):
+                        answer = await resp.json(content_type=None)
+                        if not isinstance(answer, dict):  # null, a list, a number: not an answer
                             raise ValueError("not a key list")
-                        keys.update(answer)
+                        keys.update({k: v for k, v in answer.items() if isinstance(k, str) and isinstance(v, str)})
                     else:
                         self.all_keys_answered = False
             except (TimeoutError, aiohttp.ClientError, ValueError) as err:
@@ -405,6 +405,8 @@ class CozifyHubAuth:
                 if resp.status < 400:
                     data = await resp.json(content_type=None)
                     if isinstance(data, dict):
+                        if not isinstance(data.get("hubId"), str):  # another service may answer at a candidate
+                            data.pop("hubId", None)
                         return {"online": True, "reachable": True, **data}
                 return {"online": False, "reachable": True}  # something answers, but not as a hub
         except ValueError:
