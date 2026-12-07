@@ -47,10 +47,18 @@ Settings → Devices & services → Add integration → **Cozify HUB**:
 The integration gets the hub's key through the Cozify cloud and then talks to the hub directly on the
 local network.
 
+## Removing
+
+Settings → Devices & services → **Cozify HUB** → ⋮ → **Delete**. Then remove the integration from the
+Marketplace (Settings → Marketplace → Cozify HUB → ⋮ → **Remove**) and restart Home Assistant. Nothing
+is changed on the hub or in your Cozify account.
+
 ## How it works
 
 - Sign-in: e-mail and one-time code → a Cozify cloud token → the hub's own key.
-- The hub is polled over its local API, `http://<hub-ip>:8893/cc/1.14/`, on the local network.
+- The hub is polled over its local API, `http://<hub-ip>:8893/cc/1.14/`, on the local network, every
+  10 seconds. A change made from Home Assistant is read back right away.
+- If the hub refuses the key, Home Assistant asks you to sign in again (Settings → Devices & services).
 
 ## Troubleshooting
 

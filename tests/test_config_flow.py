@@ -97,3 +97,9 @@ async def test_reauth_with_an_account_without_the_hub(hass, cloud):
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"email": EMAIL})
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"otp": "123456"})
     assert result["type"] is FlowResultType.ABORT and result["reason"] == "hub_not_on_account"
+
+
+async def test_unexpected_error_signing_in(hass, cloud):
+    cloud["verify_otp"].side_effect = RuntimeError("boom")
+    result = await _to_hub_ip(hass)
+    assert result["step_id"] == "otp" and result["errors"] == {"base": "unknown"}
