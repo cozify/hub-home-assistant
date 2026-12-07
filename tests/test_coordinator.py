@@ -96,7 +96,7 @@ async def test_hub_not_answering_at_start_retries_setup(hass, hub_api):
     assert entry.state is ConfigEntryState.SETUP_RETRY
 
 
-async def test_key_refused_while_running_starts_reauthentication(hass, hub_api, entry):
+async def test_key_refused_while_running_starts_reauthentication(hass, hub_api, cloud, entry):
     hub_api["get_devices"].side_effect = CozifyHubAuthError("refused")
     await poll(hass)
     flows = hass.config_entries.flow.async_progress()
@@ -104,7 +104,7 @@ async def test_key_refused_while_running_starts_reauthentication(hass, hub_api, 
     assert flows[0]["context"]["entry_id"] == entry.entry_id
 
 
-async def test_key_refused_on_a_side_list_starts_reauthentication(hass, hub_api, entry):
+async def test_key_refused_on_a_side_list_starts_reauthentication(hass, hub_api, cloud, entry):
     hub_api["get_scenes"].side_effect = CozifyHubAuthError("refused")
     await poll(hass)
     assert [f["context"]["source"] for f in hass.config_entries.flow.async_progress()] == ["reauth"]

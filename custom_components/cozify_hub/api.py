@@ -325,6 +325,20 @@ class CozifyHubAuth:
         """The account's hubs: hub id → hub key."""
         return await self._call("GET", "/user/hubkeys", headers={"Authorization": cloud_token}, as_json=True)
 
+    async def get_all_hub_keys(self, cloud_token: str) -> dict[str, str]:
+        """The account's hub keys from every cloud address, merged: each cloud lists the hubs that talk to it.
+        An address that fails is skipped."""
+        keys: dict[str, str] = {}
+        for base in self._urls:
+            try:
+                async with self._session.get(f"{base}/user/hubkeys", headers={"Authorization": cloud_token},
+                                             timeout=TIMEOUT) as resp:
+                    if resp.status < 400:
+                        keys.update(await resp.json(content_type=None) or {})
+            except (TimeoutError, aiohttp.ClientError, ValueError) as err:
+                _LOGGER.debug("Hub keys from %s: %s", base, err)
+        return keys
+
     async def get_hub_info_local(self, hub_host: str) -> dict[str, Any]:
         """The hub's own description from its local /hub endpoint (no key needed)."""
         url = f"http://{hub_host}:{COZIFY_LOCAL_API_PORT}/hub"

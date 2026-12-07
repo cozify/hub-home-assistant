@@ -46,9 +46,22 @@ class CozifyHubConfigFlow(ConfigFlow, domain=DOMAIN):
         self._email: str | None = None
         self._cloud_token: str | None = None
         self._hub_keys: dict[str, str] = {}
+        self._hub_version: str | None = None
+        self._auth_client: CozifyHubAuth | None = None
 
     def _auth(self) -> CozifyHubAuth:
-        return CozifyHubAuth(async_get_clientsession(self.hass), API_ENVIRONMENT_PRODUCTION)
+        """One client for the whole flow, so every step talks to the cloud address that answered first."""
+        if self._auth_client is None:
+            self._auth_client = CozifyHubAuth(
+                async_get_clientsession(self.hass), API_ENVIRONMENT_PRODUCTION, hub_version=self._hub_version
+            )
+        return self._auth_client
+
+    async def _has_key_for(self, hub_id: str) -> bool:
+        """Whether the account has the hub's key, asking every cloud address if the first one did not list it."""
+        if hub_id not in self._hub_keys and self._cloud_token:
+            self._hub_keys = {**await self._auth().get_all_hub_keys(self._cloud_token), **self._hub_keys}
+        return hub_id in self._hub_keys
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Step 1: the account's e-mail address."""
@@ -97,7 +110,7 @@ class CozifyHubConfigFlow(ConfigFlow, domain=DOMAIN):
                 if not self._hub_keys:
                     errors["base"] = "no_hubs"
                 elif self.source == SOURCE_REAUTH:
-                    return self._finish_reauth()
+                    return await self._finish_reauth()
                 else:
                     return await self.async_step_hub_ip()
 
@@ -117,7 +130,7 @@ class CozifyHubConfigFlow(ConfigFlow, domain=DOMAIN):
             hub_id = info.get("hubId", "")
             if not info.get("reachable") or not hub_id:
                 errors["base"] = "cannot_connect"
-            elif hub_id not in self._hub_keys:
+            elif not await self._has_key_for(hub_id):
                 errors["base"] = "hub_not_on_account"
             else:
                 version = info.get("version")
@@ -149,16 +162,21 @@ class CozifyHubConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
         """The hub or the cloud refused the stored key: sign in again."""
+        self._hub_version = entry_data.get(CONF_HUB_VERSION)
+        host = entry_data.get(CONF_HUB_HOST)
+        if host:  # the hub may have been updated since: its version picks the cloud to sign in to
+            info = await CozifyHubAuth(async_get_clientsession(self.hass)).get_hub_info_local(host)
+            self._hub_version = info.get("version") or self._hub_version
         return await self.async_step_reauth_confirm()
 
     async def async_step_reauth_confirm(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Re-authentication, step 1: the account's e-mail address."""
         return await self.async_step_user(user_input)
 
-    def _finish_reauth(self) -> ConfigFlowResult:
+    async def _finish_reauth(self) -> ConfigFlowResult:
         entry = self._get_reauth_entry()
         hub_id = entry.data.get(CONF_HUB_ID) or entry.unique_id
-        if hub_id not in self._hub_keys:
+        if not await self._has_key_for(hub_id):
             return self.async_abort(reason="hub_not_on_account")
         return self.async_update_reload_and_abort(
             entry,
@@ -166,5 +184,6 @@ class CozifyHubConfigFlow(ConfigFlow, domain=DOMAIN):
                 CONF_EMAIL: self._email,
                 CONF_CLOUD_TOKEN: self._cloud_token,
                 CONF_HUB_TOKEN: self._hub_keys[hub_id],
+                **({CONF_HUB_VERSION: self._hub_version} if self._hub_version else {}),
             },
         )

@@ -8,7 +8,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .api import CozifyHubApi
+from .api import CozifyHubApi, CozifyHubApiError
 from .const import (
     API_ENVIRONMENT_PRODUCTION,
     CONF_API_ENVIRONMENT,
@@ -61,9 +61,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: CozifyHubConfigEntry) ->
         connection_mode=connection_mode,
         entry=entry,
     )
+    try:
+        await api.refresh_version()  # the hub may have been updated since the last start
+    except CozifyHubApiError as err:
+        _LOGGER.debug("Reading the hub's version failed: %s", err)  # the first refresh reports an unreachable hub
     await coordinator.async_config_entry_first_refresh()
     if api.hub_version and api.hub_version != entry.data.get(CONF_HUB_VERSION):
-        # the hub was updated (it answered 410 to the old API version): remember the version it reported
         hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_HUB_VERSION: api.hub_version})
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

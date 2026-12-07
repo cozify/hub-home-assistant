@@ -87,6 +87,7 @@ async def test_reauth_replaces_the_keys(hass, cloud, hub_api):
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"otp": "123456"})
     assert result["type"] is FlowResultType.ABORT and result["reason"] == "reauth_successful"
     assert entry.data["hub_token"] == "hub-key" and entry.data["cloud_token"] == "cloud-token"
+    assert entry.data["hub_version"] == HUB_VERSION  # read from the hub when the reauth started
     # the reauth reloaded the entry: unload it, so its coordinator leaves no timer behind
     await hass.async_block_till_done()
     assert await hass.config_entries.async_unload(entry.entry_id)
@@ -97,6 +98,7 @@ async def test_reauth_with_an_account_without_the_hub(hass, cloud):
     entry = MockConfigEntry(domain=DOMAIN, version=2, unique_id=HUB_ID, data=entry_data())
     entry.add_to_hass(hass)
     cloud["get_hub_keys"].return_value = {"other-hub": "key"}
+    cloud["get_all_hub_keys"].return_value = {"other-hub": "key"}
     result = await entry.start_reauth_flow(hass)
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"email": EMAIL})
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"otp": "123456"})
@@ -132,3 +134,19 @@ async def test_hub_that_answers_without_an_id(hass, cloud):
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"hub_ip": f" {HUB_IP} "})
     assert result["errors"] == {"base": "cannot_connect"}
     cloud["get_hub_info_local"].assert_awaited_with(HUB_IP)  # the address is trimmed
+
+
+async def test_hub_listed_only_by_the_older_cloud(hass, aioclient_mock, hub_api):
+    """At the HTTP level: the account signs in on cloudapi.cozify.io, whose key list lacks the hub; the hub runs
+    1.14.12.20, so its key is on api.cozify.fi, and the entry is made with that key."""
+    new, old = "https://cloudapi.cozify.io/ui/0.2", "https://api.cozify.fi/ui/0.2"
+    aioclient_mock.post(f"{new}/user/requestlogin", text="")
+    aioclient_mock.post(f"{new}/user/emaillogin", text="cloud-token")
+    aioclient_mock.get(f"{new}/user/hubkeys", json={"other-hub": "other-key"})
+    aioclient_mock.get(f"{old}/user/hubkeys", json={HUB_ID: "hub-key"})
+    aioclient_mock.get(f"http://{HUB_IP}:8893/hub", json={"hubId": HUB_ID, "name": "Cozify HUB",
+                                                          "version": HUB_VERSION})
+    result = await _to_hub_ip(hass)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"hub_ip": HUB_IP})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"] == entry_data(hub_version=HUB_VERSION)

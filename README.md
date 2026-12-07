@@ -86,7 +86,7 @@ is changed on the hub or in your Cozify account.
 
 ## Changes
 
-See [CHANGELOG.md](CHANGELOG.md).
+See the [releases](https://github.com/cozify/hub-home-assistant/releases).
 
 ## Development, versions and releases
 

@@ -94,6 +94,7 @@ def hub_api():
         set_color_temperature=AsyncMock(), set_target_temperature=AsyncMock(), set_shutter_lift=AsyncMock(),
         set_shutter_tilt=AsyncMock(), set_ventilation=AsyncMock(), set_valve_position=AsyncMock(),
         set_color_hs=AsyncMock(), set_shutter_open=AsyncMock(), activate_scene=AsyncMock(),
+        refresh_version=AsyncMock(return_value=None),
     )
     with patch.multiple("custom_components.cozify_hub.api.CozifyHubApi", **mocks):
         yield mocks
@@ -106,6 +107,7 @@ def cloud():
         request_otp=AsyncMock(),
         verify_otp=AsyncMock(return_value="cloud-token"),
         get_hub_keys=AsyncMock(return_value={HUB_ID: "hub-key"}),
+        get_all_hub_keys=AsyncMock(return_value={HUB_ID: "hub-key"}),
         get_hub_info_local=AsyncMock(return_value={"reachable": True, "online": True, "hubId": HUB_ID,
                                                    "name": "Cozify HUB", "version": HUB_VERSION}),
     )
@@ -128,9 +130,11 @@ SCENES = {"scene-1": {"id": "scene-1", "name": "Evening"}}
 class HubHttp:
     """The hub's local API at the HTTP level: the real client runs, and every command it sends is kept."""
 
-    def __init__(self, aioclient_mock, base=HUB_URL):
+    def __init__(self, aioclient_mock, base=HUB_URL, version=HUB_VERSION):
         self.mock = aioclient_mock
         self.base = base
+        # the hub's description: local /hub, or /hub/remote/hub through the cloud
+        aioclient_mock.get(f"{base.rsplit('/cc/', 1)[0]}/hub", json={"hubId": HUB_ID, "version": version})
         self.answers = {"devices": DEVICES, "rooms": ROOMS, "scenes": SCENES, "groups": {}, "alarms": {}}
         self.status = {}  # endpoint -> HTTP status to answer with
         self.exc = {}  # endpoint -> exception to raise instead of answering

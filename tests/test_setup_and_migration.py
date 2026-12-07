@@ -45,7 +45,7 @@ async def test_unload(hass, hub_api):
     assert entry.state is ConfigEntryState.NOT_LOADED
 
 
-async def test_refused_key_starts_reauthentication(hass, hub_api):
+async def test_refused_key_starts_reauthentication(hass, hub_api, cloud):
     hub_api["get_devices"].side_effect = CozifyHubAuthError("refused")
     entry = MockConfigEntry(domain=DOMAIN, version=2, unique_id=HUB_ID, data=entry_data())
     await _setup(hass, entry)
@@ -115,7 +115,7 @@ async def test_cloud_connection_entry(hass, aioclient_mock):
     """An entry with the cloud connection reads the hub through the cloud's remote path."""
     from .conftest import HubHttp
 
-    hub = HubHttp(aioclient_mock, base="https://cloudapi.cozify.io/ui/0.2/hub/remote/cc/1.14")
+    hub = HubHttp(aioclient_mock, base="https://cloudapi.cozify.io/ui/0.2/hub/remote/cc/1.14", version="1.14.15.3")
     entry = MockConfigEntry(domain=DOMAIN, version=2, unique_id=HUB_ID,
                             data=entry_data(connection_mode="cloud", hub_host=None))
     await _setup(hass, entry)
@@ -148,7 +148,7 @@ async def test_entities_no_longer_made_are_removed(hass, hub_api):
 
 
 async def test_updated_hub_firmware_is_followed_and_remembered(hass, aioclient_mock):
-    """The hub answers 410 to the old API version: the client reads the new version, uses its prefix, and the
+    """The hub was updated while Home Assistant was down: setup reads the new version, uses its prefix, and the
     entry keeps the version for the next start."""
     from .conftest import HUB_IP, HubHttp
 
@@ -159,3 +159,23 @@ async def test_updated_hub_firmware_is_followed_and_remembered(hass, aioclient_m
     await _setup(hass, entry)
     assert entry.state is ConfigEntryState.LOADED
     assert entry.data["hub_version"] == "1.15.0.1"
+
+
+async def test_entry_without_a_version_gets_one(hass, aioclient_mock):
+    """An entry made by 0.1.2 or 0.2.0-rc1 has no version: the first start reads and stores it."""
+    from .conftest import HUB_VERSION, HubHttp
+
+    HubHttp(aioclient_mock)
+    entry = MockConfigEntry(domain=DOMAIN, version=2, unique_id=HUB_ID, data=entry_data())
+    await _setup(hass, entry)
+    assert entry.state is ConfigEntryState.LOADED and entry.data["hub_version"] == HUB_VERSION
+
+
+async def test_hub_description_unreadable_at_start_is_not_fatal(hass, aioclient_mock):
+    from .conftest import HUB_IP, HubHttp
+
+    aioclient_mock.get(f"http://{HUB_IP}:8893/hub", status=500)
+    HubHttp(aioclient_mock)
+    entry = MockConfigEntry(domain=DOMAIN, version=2, unique_id=HUB_ID, data=entry_data())
+    await _setup(hass, entry)
+    assert entry.state is ConfigEntryState.LOADED and "hub_version" not in entry.data
