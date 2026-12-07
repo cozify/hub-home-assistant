@@ -33,7 +33,11 @@
         "title": "Valitse HUB",
         "description": "Nämä Cozify-tilisi HUBit eivät ole vielä käytössä Home Assistantissa. Näkyvä osoite on se, josta HUB löytyi verkostasi; jos osoitetta ei ole, se kysytään seuraavaksi.",
         "data": {
-          "hub_id": "HUB"
+          "hub_id": "HUB",
+          "hub_ip": "Tai HUBin IP-osoite"
+        },
+        "data_description": {
+          "hub_ip": "Jo asetetun HUBin osoitteen voi päivittää antamalla sen IP-osoitteen tähän valinnan sijaan."
         }
       }
     },
@@ -47,7 +51,8 @@
       "hub_not_found": "Osoitteessa ei vastaa mikään. Tarkista IP-osoite ja että HUB on samassa verkossa kuin Home Assistant.",
       "not_a_hub": "Osoitteessa vastaa jokin laite, mutta se ei ole Cozify HUB.",
       "wrong_hub": "Osoitteessa vastaa eri HUB. Anna valitsemasi HUB:n osoite.",
-      "cloud_incomplete": "Cozify-pilvi ei listannut kaikkia tilin HUBeja. Yritä hetken päästä uudelleen."
+      "cloud_incomplete": "Cozify-pilvi ei listannut kaikkia tilin HUBeja. Yritä hetken päästä uudelleen.",
+      "no_choice": "Valitse HUB tai anna IP-osoite."
     },
     "abort": {
       "already_configured": "Tämä Cozify HUB on jo käytössä. Sen osoite päivitettiin, jos se oli muuttunut.",

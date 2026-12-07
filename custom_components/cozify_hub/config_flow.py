@@ -84,6 +84,11 @@ class CozifyHubConfigFlow(ConfigFlow, domain=DOMAIN):
         """Hub ids already set up: the unique ids of every entry of this integration, ignored and disabled too."""
         return {uid for uid in self._async_current_ids(include_ignore=True) if uid}
 
+    def _set_up_ids(self) -> set[str]:
+        """Hub ids with an entry that is in use (disabled ones too): an address entered for one updates that entry.
+        An ignored hub is left out: the user chose not to set it up."""
+        return {uid for uid in self._async_current_ids(include_ignore=False) if uid}
+
     def _hub_name(self, hub_id: str, info: Mapping[str, Any] | None = None) -> str:
         """The hub's name: from its own /hub if read, else from its key, else a generic one."""
         name = (info or {}).get("name") or hub_key_claims(self._hub_keys.get(hub_id, "")).get("hub_name")
@@ -193,9 +198,16 @@ class CozifyHubConfigFlow(ConfigFlow, domain=DOMAIN):
         """Step 3: the account's hubs that are not set up yet; the user picks one."""
         configured = self._configured_ids()
         new = [hub_id for hub_id in self._hub_keys if hub_id not in configured]
-        if user_input is not None:  # the form allows only the hubs offered
-            self._hub_id = user_input[CONF_HUB_ID]
-            return await self._use_chosen()
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            if hub_ip := user_input.get(CONF_HUB_IP, "").strip():
+                # an address instead of a choice: any hub of the account, e.g. one set up already whose address changed
+                self._hub_id = None
+                return await self.async_step_hub_ip({CONF_HUB_IP: hub_ip})
+            if user_input.get(CONF_HUB_ID) in new:  # the form allows only the hubs offered
+                self._hub_id = user_input[CONF_HUB_ID]
+                return await self._use_chosen()
+            errors["base"] = "no_choice"
 
         labels = {hub_id: self._hub_name(hub_id, self._found.get(hub_id, ("", {}))[1]) for hub_id in new}
         options = []
@@ -209,10 +221,12 @@ class CozifyHubConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="pick_hub",
             data_schema=vol.Schema({
-                vol.Required(CONF_HUB_ID): SelectSelector(
+                vol.Optional(CONF_HUB_ID): SelectSelector(
                     SelectSelectorConfig(options=options, mode=SelectSelectorMode.LIST)
                 ),
+                vol.Optional(CONF_HUB_IP): str,
             }),
+            errors=errors,
         )
 
     async def async_step_hub_ip(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
@@ -227,20 +241,15 @@ class CozifyHubConfigFlow(ConfigFlow, domain=DOMAIN):
                 errors["base"] = "hub_not_found"
             elif not hub_id:
                 errors["base"] = "not_a_hub"
-            elif self._hub_id and hub_id != self._hub_id:
+            elif self._hub_id and hub_id != self._hub_id and hub_id not in self._set_up_ids():
+                # a hub set up already may answer instead: its address changed, and its entry takes the new one
                 errors["base"] = "wrong_hub"
+            elif not await self._has_key_for(hub_id):
+                # checked before any entry changes: only a hub on the signed-in account may be updated or added
+                errors["base"] = self._not_on_account()
             else:
-                if hub_id in self._configured_ids():
-                    # set up already: the entry takes the address. An ignored entry is set up instead.
-                    await self.async_set_unique_id(hub_id, raise_on_progress=False)
-                    version = info.get("version")
-                    self._abort_if_unique_id_configured(
-                        updates={CONF_HUB_HOST: hub_ip, **({CONF_HUB_VERSION: version} if version else {})}
-                    )
-                if not await self._has_key_for(hub_id):
-                    errors["base"] = self._not_on_account()
-                else:
-                    return await self._create_entry(hub_id, hub_ip, info)
+                # a hub set up already aborts here with its entry updated; an ignored one is set up instead
+                return await self._create_entry(hub_id, hub_ip, info)
 
         return self.async_show_form(
             step_id="hub_ip",

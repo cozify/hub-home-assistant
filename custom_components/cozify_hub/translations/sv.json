@@ -33,7 +33,11 @@
         "title": "Välj HUB",
         "description": "Dessa HUB:ar på ditt Cozify-konto är inte konfigurerade ännu. Adressen som visas är där HUB:en hittades i ditt nätverk; för en HUB utan adress frågas den härnäst.",
         "data": {
-          "hub_id": "HUB"
+          "hub_id": "HUB",
+          "hub_ip": "Eller HUB:ens IP-adress"
+        },
+        "data_description": {
+          "hub_ip": "För att uppdatera adressen till en HUB som redan är konfigurerad, ange dess IP-adress här i stället för att välja."
         }
       }
     },
@@ -47,7 +51,8 @@
       "hub_not_found": "Ingenting svarar på den här adressen. Kontrollera IP-adressen och att HUB:en finns i samma nätverk som Home Assistant.",
       "not_a_hub": "Något svarar på den här adressen, men det är inte en Cozify HUB.",
       "wrong_hub": "En annan HUB svarar på den här adressen. Ange adressen till den HUB du valde.",
-      "cloud_incomplete": "Cozify-molnet listade inte alla kontots HUB:ar. Försök igen om en stund."
+      "cloud_incomplete": "Cozify-molnet listade inte alla kontots HUB:ar. Försök igen om en stund.",
+      "no_choice": "Välj en HUB eller ange en IP-adress."
     },
     "abort": {
       "already_configured": "Denna Cozify HUB är redan konfigurerad. Dess adress har uppdaterats om den hade ändrats.",

@@ -274,7 +274,42 @@ async def test_hubs_already_set_up_are_left_out_by_their_id_only(hass, aioclient
     # one hub left: no list; it was not found on the network, so its address is asked
     assert result["step_id"] == "hub_ip" and result["description_placeholders"] == {"hub_name": "Cabin"}
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"hub_ip": HUB_IP})
-    assert result["errors"] == {"base": "wrong_hub"}  # the hub set up answers there, not the one chosen
+    if configured.get("source") == config_entries.SOURCE_IGNORE:
+        assert result["errors"] == {"base": "wrong_hub"}  # an ignored hub answers there, not the one chosen
+    else:  # the hub set up answers there: its address changed, and its entry takes the new one
+        assert result["type"] is FlowResultType.ABORT and result["reason"] == "already_configured"
+        assert entry.data["hub_host"] == HUB_IP
+
+
+async def test_an_entry_of_a_hub_on_another_account_is_left_alone(hass, aioclient_mock):
+    """Every hub on the account is set up; the address entered answers with a hub set up from another account."""
+    mine = MockConfigEntry(domain=DOMAIN, version=2, unique_id=HUB_ID, data=entry_data())
+    theirs = MockConfigEntry(domain=DOMAIN, version=2, unique_id=OTHER_ID,
+                             data=entry_data(hub_id=OTHER_ID, hub_host="192.0.2.1"))
+    mine.add_to_hass(hass)
+    theirs.add_to_hass(hass)
+    account(aioclient_mock, {HUB_ID: hub_key(HUB_ID)}, hubs={OTHER_IP: hub(OTHER_ID)})
+    result = await _to_hub_ip(hass)
+    assert result["step_id"] == "hub_ip"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"hub_ip": OTHER_IP})
+    assert result["errors"] == {"base": "hub_not_on_account"}
+    assert theirs.data["hub_host"] == "192.0.2.1"
+
+
+async def test_the_hub_list_takes_an_address_for_a_hub_set_up_already(hass, aioclient_mock):
+    """New hubs are offered, and the address field beside them updates a hub set up already."""
+    third = "00000000-0000-0000-0000-000000000003"
+    entry = MockConfigEntry(domain=DOMAIN, version=2, unique_id=HUB_ID, data=entry_data(hub_host="192.0.2.1"))
+    entry.add_to_hass(hass)
+    keys = {HUB_ID: hub_key(HUB_ID), OTHER_ID: hub_key(OTHER_ID, "Cabin"), third: hub_key(third, "Shed")}
+    account(aioclient_mock, keys, hubs={HUB_IP: hub(HUB_ID)})
+    result = await _to_hub_ip(hass)
+    assert result["step_id"] == "pick_hub"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["step_id"] == "pick_hub" and result["errors"] == {"base": "no_choice"}
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"hub_ip": f" {HUB_IP} "})
+    assert result["type"] is FlowResultType.ABORT and result["reason"] == "already_configured"
+    assert entry.data["hub_host"] == HUB_IP
 
 
 async def test_key_missing_while_a_cloud_did_not_answer(hass, aioclient_mock):

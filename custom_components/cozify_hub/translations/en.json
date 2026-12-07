@@ -33,7 +33,11 @@
         "title": "Choose the HUB",
         "description": "These HUBs on your Cozify account are not set up yet. The address shown is where the HUB was found on your network; a HUB without one asks for its address next.",
         "data": {
-          "hub_id": "HUB"
+          "hub_id": "HUB",
+          "hub_ip": "Or the HUB's IP address"
+        },
+        "data_description": {
+          "hub_ip": "To update the address of a HUB set up already, enter its IP address here instead of choosing."
         }
       }
     },
@@ -47,7 +51,8 @@
       "hub_not_found": "Nothing answers at this address. Check the IP address and that the HUB is on the same network as Home Assistant.",
       "not_a_hub": "Something answers at this address, but it is not a Cozify HUB.",
       "wrong_hub": "A different HUB answers at this address. Enter the address of the HUB you chose.",
-      "cloud_incomplete": "The Cozify cloud did not list all of the account's HUBs. Try again in a moment."
+      "cloud_incomplete": "The Cozify cloud did not list all of the account's HUBs. Try again in a moment.",
+      "no_choice": "Choose a HUB or enter an IP address."
     },
     "abort": {
       "already_configured": "This Cozify HUB is already set up. Its address has been updated if it had changed.",
