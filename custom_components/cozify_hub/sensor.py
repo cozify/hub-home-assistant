@@ -6,7 +6,7 @@ from homeassistant.components.sensor import (
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
-    PERCENTAGE, LIGHT_LUX, CONCENTRATION_PARTS_PER_MILLION,
+    PERCENTAGE, LIGHT_LUX, UnitOfRatio,
     SIGNAL_STRENGTH_DECIBELS_MILLIWATT, EntityCategory,
     UnitOfEnergy, UnitOfPower, UnitOfPressure, UnitOfTemperature, UnitOfVolume,
 )
@@ -24,8 +24,8 @@ SENSOR_TYPES: list[tuple] = [
     ("humidity", "Humidity", SensorDeviceClass.HUMIDITY, PERCENTAGE, SensorStateClass.MEASUREMENT, None),
     ("pressure", "Pressure", SensorDeviceClass.ATMOSPHERIC_PRESSURE, UnitOfPressure.PA, SensorStateClass.MEASUREMENT, None),
     ("lux", "Illuminance", SensorDeviceClass.ILLUMINANCE, LIGHT_LUX, SensorStateClass.MEASUREMENT, None),
-    ("co2_ppm", "CO₂", SensorDeviceClass.CO2, CONCENTRATION_PARTS_PER_MILLION, SensorStateClass.MEASUREMENT, None),
-    ("voc_ppm", "VOC", SensorDeviceClass.VOLATILE_ORGANIC_COMPOUNDS_PARTS, CONCENTRATION_PARTS_PER_MILLION, SensorStateClass.MEASUREMENT, None),
+    ("co2_ppm", "CO₂", SensorDeviceClass.CO2, UnitOfRatio.PARTS_PER_MILLION, SensorStateClass.MEASUREMENT, None),
+    ("voc_ppm", "VOC", SensorDeviceClass.VOLATILE_ORGANIC_COMPOUNDS_PARTS, UnitOfRatio.PARTS_PER_MILLION, SensorStateClass.MEASUREMENT, None),
     ("active_power", "Power", SensorDeviceClass.POWER, UnitOfPower.WATT, SensorStateClass.MEASUREMENT, None),
     ("power", "Power", SensorDeviceClass.POWER, UnitOfPower.WATT, SensorStateClass.MEASUREMENT, None),
     ("total_power", "Energy", SensorDeviceClass.ENERGY, UnitOfEnergy.KILO_WATT_HOUR, SensorStateClass.TOTAL_INCREASING, None),

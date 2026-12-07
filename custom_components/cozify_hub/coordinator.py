@@ -31,6 +31,13 @@ except ImportError:  # Home Assistant before 2026.12: the coordinator logs a pla
 _LOGGER = logging.getLogger(__name__)
 
 
+def _is_thermometer(state_type: str, capabilities: list[str]) -> bool:
+    """Whether the device's ``temperature`` is degrees Celsius rather than a light's colour temperature."""
+    if state_type == "STATE_LIGHT":
+        return False
+    return "TEMPERATURE" in capabilities or "COLOR_TEMP" not in capabilities
+
+
 class CozifyHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     """Coordinator to manage Cozify HUB data."""
 
@@ -135,8 +142,9 @@ class CozifyHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "color_temperature": light("temperature"),
             "min_color_temperature": light("minTemperature"),
             "max_color_temperature": light("maxTemperature"),
-            # sensors (°C, %, Pa, lx, ppm, dBm); never the Kelvin of a light
-            "temperature": None if stype == "STATE_LIGHT" else state.get("temperature"),
+            # sensors (°C, %, Pa, lx, ppm, dBm). TEMPERATURE (°C) and COLOR_TEMP (K) share the state key
+            # "temperature" (capability-definitions), so a light's value is never a temperature reading.
+            "temperature": state.get("temperature") if _is_thermometer(stype, caps) else None,
             "humidity": state.get("humidity"),
             "pressure": state.get("pressure"),
             "lux": state.get("lux"),

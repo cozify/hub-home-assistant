@@ -122,3 +122,26 @@ async def test_cloud_connection_entry(hass, aioclient_mock):
     assert entry.state is ConfigEntryState.LOADED
     headers = hub.calls("get", "devices")[0][3]
     assert (headers["Authorization"], headers["X-Hub-Key"]) == ("cloud-token", "hub-key")
+
+
+async def test_entities_no_longer_made_are_removed(hass, hub_api):
+    """An entity an older release made for a device the hub still has is removed; others stay."""
+    from homeassistant.helpers import device_registry as dr, entity_registry as er
+
+    entry = MockConfigEntry(domain=DOMAIN, version=2, minor_version=1, unique_id=HUB_ID, data=entry_data())
+    entry.add_to_hass(hass)
+    dev_reg, ent_reg = dr.async_get(hass), er.async_get(hass)
+    desk = dev_reg.async_get_or_create(config_entry_id=entry.entry_id, identifiers={(DOMAIN, "dev-ct")})
+    gone = dev_reg.async_get_or_create(config_entry_id=entry.entry_id, identifiers={(DOMAIN, "dev-unpaired")})
+    old = ent_reg.async_get_or_create("sensor", DOMAIN, "dev-ct_temperature", config_entry=entry, device_id=desk.id)
+    kept = ent_reg.async_get_or_create("sensor", DOMAIN, "dev-unpaired_power", config_entry=entry, device_id=gone.id)
+    disabled = ent_reg.async_get_or_create("sensor", DOMAIN, "dev-ct_rssi", config_entry=entry, device_id=desk.id,
+                                           disabled_by=er.RegistryEntryDisabler.USER)
+
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert ent_reg.async_get(old.entity_id) is None
+    assert ent_reg.async_get(kept.entity_id) is not None
+    assert ent_reg.async_get(disabled.entity_id) is not None
+    assert ent_reg.async_get_entity_id("light", DOMAIN, "dev-ct") is not None

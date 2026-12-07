@@ -5,7 +5,7 @@ import logging
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import CozifyHubApi
@@ -62,7 +62,28 @@ async def async_setup_entry(hass: HomeAssistant, entry: CozifyHubConfigEntry) ->
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    _remove_entities_no_longer_made(hass, entry, coordinator)
     return True
+
+
+@callback
+def _remove_entities_no_longer_made(hass: HomeAssistant, entry: ConfigEntry, coordinator: CozifyHubCoordinator) -> None:
+    """Remove the entities an older release made that this one does not (a light's colour temperature read as a
+    temperature sensor, a thermostat's separate switch), for devices the hub still has. A device the hub does not
+    list right now keeps its entities."""
+    ent_reg, dev_reg = er.async_get(hass), dr.async_get(hass)
+    present = set(coordinator.data["devices"])
+    for entity in er.async_entries_for_config_entry(ent_reg, entry.entry_id):
+        if entity.disabled_by:
+            continue  # a disabled entity has no state either way; leave it to the user
+        state = hass.states.get(entity.entity_id)
+        if state is not None and not state.attributes.get("restored"):
+            continue  # made in this setup
+        device = dev_reg.async_get(entity.device_id) if entity.device_id else None
+        hub_ids = {ident for domain, ident in (device.identifiers if device else ()) if domain == DOMAIN}
+        if hub_ids & present:
+            _LOGGER.info("Removing %s: this release no longer provides it", entity.entity_id)
+            ent_reg.async_remove(entity.entity_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: CozifyHubConfigEntry) -> bool:

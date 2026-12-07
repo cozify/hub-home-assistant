@@ -262,3 +262,15 @@ async def test_colour_values_not_in_use_read_as_unknown(hass, hub_http, ids):
     await refresh(hass)
     assert hass.states.get(ids["dev-hs"]).attributes["hs_color"] is None
     assert hass.states.get(ids["dev-ct"]).attributes["color_temp_kelvin"] is None  # no colorMode "ct"
+
+
+def test_temperature_only_from_a_thermometer():
+    """TEMPERATURE (°C) and COLOR_TEMP (K) share the state key "temperature": a light's is never a reading."""
+    from custom_components.cozify_hub.coordinator import _is_thermometer
+
+    assert _is_thermometer("STATE_MULTI_SENSOR", ["TEMPERATURE", "HUMIDITY"])
+    assert _is_thermometer("STATE_THERMOSTAT", ["CONTROL_TEMPERATURE", "TEMPERATURE"])
+    assert not _is_thermometer("STATE_LIGHT", ["ON_OFF", "BRIGHTNESS", "COLOR_TEMP"])
+    assert not _is_thermometer("STATE_LIGHT", ["TEMPERATURE", "COLOR_TEMP"])
+    assert not _is_thermometer("STATE_SOCKET", ["COLOR_TEMP"])
+    assert _is_thermometer("STATE_SOCKET", ["COLOR_TEMP", "TEMPERATURE"])

@@ -31,7 +31,7 @@ class CozifyHubClimate(CozifyHubEntity, ClimateEntity):
     """A thermostat. The hub has no modes or presets for thermostats: only the setpoint, and on/off
     when the thermostat has ON_OFF."""
 
-    _attr_temperature_unit = UnitOfTemperature.CELSIUS
+    _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_target_temperature_step = 0.5
 
     def __init__(self, coordinator: CozifyHubCoordinator, device_id: str) -> None:
@@ -56,11 +56,11 @@ class CozifyHubClimate(CozifyHubEntity, ClimateEntity):
         return self._device.get("max_heat_limit") or 30.0
 
     @property
-    def current_temperature(self) -> float | None:
+    def native_current_temperature(self) -> float | None:
         return self._device.get("temperature")
 
     @property
-    def target_temperature(self) -> float | None:
+    def native_target_temperature(self) -> float | None:
         return self._device.get("target_temperature")
 
     @property
@@ -87,3 +87,11 @@ class CozifyHubClimate(CozifyHubEntity, ClimateEntity):
             return
         api = self.coordinator.api
         await self._send(api.turn_off(self._device_id) if hvac_mode == HVACMode.OFF else api.turn_on(self._device_id))
+
+
+# Home Assistant 2026.12 renamed the temperature members to native_*; the old names stop working in 2027.11.
+# The older releases this integration supports know only the old names.
+if not hasattr(ClimateEntity, "native_target_temperature"):
+    CozifyHubClimate._attr_temperature_unit = UnitOfTemperature.CELSIUS
+    CozifyHubClimate.current_temperature = CozifyHubClimate.native_current_temperature
+    CozifyHubClimate.target_temperature = CozifyHubClimate.native_target_temperature
