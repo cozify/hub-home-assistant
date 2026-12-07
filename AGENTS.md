@@ -106,6 +106,12 @@ for ever.
 ## Marketplace requirements
 
 - `hacs.json` in the root, `name` and `homeassistant` (the minimum version) set.
+- **The Marketplace installs a ZIP attached to the release** (`hacs.json`: `zip_release`, `filename`
+  `cozify_hub.zip`), not the repository's files. The workflow "Release" builds it from
+  `custom_components/cozify_hub/` when a release or pre-release is published, checks that the manifest
+  version is the tag, and attaches it. A release without the ZIP cannot be installed: if the workflow
+  fails, fix the cause and run it again by hand (Actions → Release → Run workflow, with the tag). The
+  ZIP's downloads are the download counts the README shows.
 - `manifest.json`: `domain`, `documentation`, `issue_tracker`, `codeowners`, `name`, `version`.
   `version` must equal the release tag. Versions sort in AwesomeVersion order:
   `0.1.2 < 0.2.0-rc1 < 0.2.0`.
@@ -121,7 +127,8 @@ for ever.
    testing the release candidate go into this branch.
 2. Set the version in `manifest.json`.
 3. **Release candidate:** version `X.Y.Z-rcN`. Publish a GitHub **pre-release** with tag `X.Y.Z-rcN`
-   from the release branch and the release notes as its body (below). Testers turn
+   from the release branch and the release notes as its body (below); check that the "Release"
+   workflow attached the ZIP. Testers turn
    on the repository's Pre-release switch in the Marketplace; nobody else is offered it. Test on a
    real Cozify HUB, upgrading from the previous release: devices and entities, their names and
    history, controls.

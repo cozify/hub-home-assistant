@@ -30,3 +30,12 @@ def test_the_checks_catch_what_they_should():
     assert pr_check.TOOL_TRAILERS.search("Fix\n\nCo-Authored-By: Claude <noreply@anthropic.com>\n")
     assert pr_check.TOOL_TRAILERS.search("Fix\n\nClaude-Session: https://example.com\n")
     assert not pr_check.TOOL_TRAILERS.search("Fix\n\nCo-Authored-By: A Person <a@example.com>\n")
+
+
+def test_the_marketplace_installs_the_release_zip():
+    """hacs.json names the ZIP, and the Release workflow builds exactly that file from the integration folder."""
+    hacs = json.loads((_ROOT / "hacs.json").read_text())
+    domain = pr_check.COMPONENT.rsplit("/", 1)[1]
+    assert hacs["zip_release"] is True and hacs["filename"] == f"{domain}.zip"
+    workflow = (_ROOT / ".github" / "workflows" / "release.yml").read_text()
+    assert f'"$RUNNER_TEMP/{domain}.zip"' in workflow and f"cd custom_components/{domain}" in workflow

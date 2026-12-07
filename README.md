@@ -1,7 +1,25 @@
-[![Current release](https://img.shields.io/github/v/release/cozify/hub-home-assistant?style=plastic&label=Current%20release&include_prereleases)](https://github.com/cozify/hub-home-assistant)
-[![Last Commit](https://img.shields.io/github/last-commit/cozify/hub-home-assistant?style=plastic)](https://github.com/cozify/hub-home-assistant/commits/main)
-[![License](https://img.shields.io/github/license/cozify/hub-home-assistant?style=plastic)](https://github.com/cozify/hub-home-assistant/blob/main/LICENSE)
-<br />
+<!-- ha-marketplace:exclude-start -->
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="custom_components/cozify_hub/brand/dark_logo@2x.png">
+    <img src="custom_components/cozify_hub/brand/logo@2x.png" alt="Cozify" width="280">
+  </picture>
+</p>
+
+<p align="center">
+  <a href="https://my.home-assistant.io/redirect/marketplace_repository/?owner=cozify&repository=hub-home-assistant&category=integration"><img src="https://my.home-assistant.io/badges/marketplace_repository.svg" alt="Open your Home Assistant instance and open this repository in the Marketplace."></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/cozify/hub-home-assistant/releases/latest"><img src="https://img.shields.io/github/v/release/cozify/hub-home-assistant?label=release" alt="Latest release"></a>
+  <a href="https://github.com/cozify/hub-home-assistant/releases"><img src="https://img.shields.io/github/v/release/cozify/hub-home-assistant?include_prereleases&label=pre-release" alt="Latest pre-release"></a>
+  <a href="https://github.com/cozify/hub-home-assistant/releases"><img src="https://img.shields.io/github/downloads/cozify/hub-home-assistant/total?label=downloads" alt="Downloads, all releases"></a>
+  <a href="https://github.com/cozify/hub-home-assistant/releases/latest"><img src="https://img.shields.io/github/downloads/cozify/hub-home-assistant/latest/total?label=downloads%40latest" alt="Downloads, latest release"></a>
+  <a href="https://github.com/cozify/hub-home-assistant/actions/workflows/validate.yml"><img src="https://github.com/cozify/hub-home-assistant/actions/workflows/validate.yml/badge.svg" alt="Validate"></a>
+  <a href="https://github.com/cozify/hub-home-assistant/actions/workflows/tests.yml"><img src="https://github.com/cozify/hub-home-assistant/actions/workflows/tests.yml/badge.svg" alt="Tests"></a>
+  <a href="https://github.com/cozify/hub-home-assistant/blob/main/LICENSE"><img src="https://img.shields.io/github/license/cozify/hub-home-assistant" alt="License"></a>
+</p>
+<!-- ha-marketplace:exclude-end -->
 
 > **Support.** Cozify supports this integration on a best-effort basis. It is a contribution to the ecosystem by Cozify and open to the community for further development. Problems can be reported as an issue on GitHub; pull requests are welcome.
 
