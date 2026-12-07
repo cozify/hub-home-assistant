@@ -1,96 +1,62 @@
-[![Current release](https://img.shields.io/github/v/release/PilcQ/cozify_hub?style=plastic&label=Current%20release&include_prereleases)](https://github.com/PilcQ/cozify_hub)
-[![hacs_badge](https://img.shields.io/badge/HACS-Custom-orange.svg?style=plastic)](https://github.com/hacs/integration)
-[![Stars](https://img.shields.io/github/stars/PilcQ/cozify_hub?style=plastic)](https://github.com/PilcQ/cozify_hub/stargazers)
-[![Last Commit](https://img.shields.io/github/last-commit/PilcQ/cozify_hub?style=plastic)](https://github.com/PilcQ/cozify_hub/commits/main)
-[![License](https://img.shields.io/github/license/PilcQ/cozify_hub?style=plastic)](https://github.com/PilcQ/cozify_hub/blob/main/LICENSE)
+[![Current release](https://img.shields.io/github/v/release/cozify/hub-home-assistant?style=plastic&label=Current%20release&include_prereleases)](https://github.com/cozify/hub-home-assistant)
+[![Last Commit](https://img.shields.io/github/last-commit/cozify/hub-home-assistant?style=plastic)](https://github.com/cozify/hub-home-assistant/commits/main)
+[![License](https://img.shields.io/github/license/cozify/hub-home-assistant?style=plastic)](https://github.com/cozify/hub-home-assistant/blob/main/LICENSE)
 <br />
 
-This is still a work in progress, once more complite will be moved to official GitRepo. Still please try and let us know what you think.
+> **Support.** Cozify supports this integration on a best-effort basis. It is a contribution to the ecosystem by Cozify and open to the community for further development. Problems can be reported as an issue on GitHub; pull requests are welcome.
 
-# Cozify HUB — Home Assistant HACS Integration
+# Cozify HUB for Home Assistant
 
-A Home Assistant custom integration for the **Cozify HUB** product family (ION, ZEN, DIN), installable via [HACS](https://hacs.xyz/).
-
-> **Note:** This integration is specifically for **Cozify HUB** products. For Cozify HAN products, use the separate `cozify_han` integration.
-
+Custom integration for Home Assistant for the **Cozify HUB** product family (ION, ZEN, DIN). It brings
+the devices connected to the hub into Home Assistant. For the Cozify HAN meter reader, use the separate
+[Cozify HAN integration](https://github.com/cozify/han-home-assistant).
 
 ## Features
 
 | Platform | Devices |
 |---|---|
-| `light` | Dimmable lights, color temperature, RGB/HS color |
+| `light` | Dimmable lights, colour temperature, RGB/HS colour |
 | `switch` | Smart plugs, relays |
 | `sensor` | Temperature, humidity, pressure, lux, CO₂, VOC, power, energy, water flow, battery, signal |
 | `binary_sensor` | Motion, door/contact, smoke, moisture, CO, twilight, siren |
-| `climate` | Thermostats with target temp, HVAC modes, presets |
+| `climate` | Thermostats with target temperature, HVAC modes, presets |
 | `cover` | Blinds with position and tilt |
-| `fan` | Ventilation units (VU), fan speed control |
-| `valve` | Water/gas valves with position |
+| `fan` | Ventilation units, fan speed |
+| `valve` | Water and gas valves with position |
 | `scene` | Scene activation |
-
-## Connection Modes
-
-| Mode | Description | IoT Class |
-|---|---|---|
-| **Local** | Direct connection to HUB on LAN — faster, no internet required | `local_polling` |
-| **Cloud** | Via Cozify Cloud — works remotely | `cloud_push` |
-
-![Example view of the Cozify HUB Home Assistant](images/Cozify_HUB_Home_Assistant.png)
 
 ## Requirements
 
-- Home Assistant 2024.1.0 or newer
-- Cozify HUB (ION, ZEN or DIN) on your network
-- Cozify account (for cloud mode or initial token retrieval)
+- Home Assistant: the version in `hacs.json` or newer (see Supported Home Assistant versions below)
+- A Cozify HUB (ION, ZEN or DIN) on the same network as Home Assistant
+- A Cozify account
 
-## Installation via HACS
+## Installation
 
-1. Open HACS in Home Assistant
-2. Go to **Integrations** → three-dot menu → **Custom repositories**
-3. Add `https://github.com/PilcQ/cozify_hub` as **Integration**
-4. Search for **Cozify HUB** and install
-5. Restart Home Assistant
+Install **Cozify HUB** from the Home Assistant Marketplace (Settings → Marketplace) and restart Home
+Assistant.
 
 ## Configuration
 
-Go to **Settings → Devices & Services → Add Integration → Cozify HUB**
+Settings → Devices & services → Add integration → **Cozify HUB**:
 
-### Local Mode
-1. Choose **Local** connection mode
-2. Enter your HUB's local IP address (e.g. `192.168.1.75`)
-3. Enter the HUB token (from the Cozify app or obtained via cloud login)
+1. Enter the e-mail address of your Cozify account.
+2. Enter the one-time code sent to that address.
+3. Enter the local IP address of your hub (for example `192.0.2.75`).
 
-### Cloud Mode
-1. Choose **Cloud** connection mode
-2. Enter your Cozify account email
-3. Check your email for the OTP code
-4. Enter the OTP — the integration connects and stores everything automatically
-5. If you have multiple HUBs, select which one to configure
+The integration gets the hub's key through the Cozify cloud and then talks to the hub directly on the
+local network.
 
-## How Authentication Works
+## How it works
 
-**Cloud mode:**
-1. Email + OTP → cloud token from `cloudapi.cozify.io`
-2. Cloud token → hub-specific token from `/user/hubkeys`
-3. Hub token stored and used for all local API calls
-4. Cloud token used as `Authorization` header, hub token as `X-Hub-Key`
-
-**Local mode:**
-- Hub token used directly as `Authorization` header
-- Connects to `https://<hub-ip>:8893` with self-signed SSL (cert verification disabled)
-
-## API Details
-
-- Local API: `https://<hub-ip>:8893/cc/1.14/`
-- Cloud API: `https://cloudapi.cozify.io/ui/0.2/hub/remote/cc/1.14/`
-- Poll interval: 10s (local), 30s (cloud)
+- Sign-in: e-mail and one-time code → a Cozify cloud token → the hub's own key.
+- The hub is polled over its local API, `http://<hub-ip>:8893/cc/1.14/`, on the local network.
 
 ## Troubleshooting
 
-- **Cannot connect (local)** — verify the HUB is reachable: open `https://192.168.1.75:8893/hub` in browser (accept the self-signed cert warning)
-- **Invalid OTP** — OTPs are single-use and expire quickly, request a new one
-- **Already configured** — the integration was set up successfully, close the dialog and check Settings → Devices & Services
-- Enable debug logging in `configuration.yaml`:
+- **Cannot connect:** check that the hub answers at `http://<hub-ip>:8893/hub` in a browser.
+- **Invalid code:** one-time codes are single-use and expire quickly; request a new one.
+- Debug logging in `configuration.yaml`:
   ```yaml
   logger:
     default: warning
@@ -98,22 +64,35 @@ Go to **Settings → Devices & Services → Add Integration → Cozify HUB**
       custom_components.cozify_hub: debug
   ```
 
-## Changelog
+## Changes
 
-### v0.1.2
-- Full rewrite based on official Cozify API v2 documentation
-- Added local mode (direct HTTPS to hub)
-- Added cloud mode with automatic OTP authentication
-- New platforms: switch, climate, fan, valve, scene
-- Correct API command format (`CMD_DEVICE_ON/OFF`, `CMD_DEVICE` with state objects)
-- Correct brightness/hue/saturation units (0.0–1.0 / radians)
-- Parallel data fetching (devices, rooms, scenes, groups, alarms)
-- Token refresh support
-- Multi-hub support
+See [CHANGELOG.md](CHANGELOG.md).
 
-### v0.0.4
-- Initial release with cloud-only authentication
+## Development, versions and releases
+
+**Contributing.** This repository is the source. Fork `cozify/hub-home-assistant`, make your change on
+a branch of your fork and open a pull request against `main`. Keep the pull request to one topic,
+include tests, and leave the version number alone: it is set when a release is made. Code is always
+English; text that users see goes in the translation files (`translations/en.json`, `fi.json`,
+`sv.json` and `strings.json`). Never include anything from your own home (serial numbers, hub ids,
+addresses, names of people, places or devices, screenshots). Pull requests are merged after review and
+green checks. More in [CONTRIBUTING](.github/CONTRIBUTING.md) and [AGENTS.md](AGENTS.md).
+
+**Development happens on `main`.** Changes land there through pull requests; `main` is what the next
+release is made from.
+
+**Versions** follow semantic versioning: `X.Y.Z`, where Z is a fix, Y adds features, and X means users
+must do something when they update. Release candidates are `X.Y.Z-rcN`. Tags have no `v` prefix.
+
+**Releases.** For a release, a `release/X.Y.Z` branch is made from `main` and a release candidate is
+published from it as a GitHub pre-release; only users who turn on the Pre-release switch in the
+Marketplace are offered it. Fixes found in testing go into that branch. When the candidate has been
+tested on a real Cozify HUB and a maintainer has approved the release, the branch is merged into `main`
+and `X.Y.Z` is published as a regular GitHub release. The Marketplace offers it to everyone within
+about 10 hours.
+
+**Supported Home Assistant versions:** the two latest releases are supported, and the integration
+works back to the version in `hacs.json`.
 
 ---
-*Note: This integration is (SOON) officially supported by Cozify Oy. You are already welcome to try this...*
-
+*Note: Cozify Oy develops and tests this integration. Support is given on a best-effort basis.*

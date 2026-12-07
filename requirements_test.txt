@@ -1,0 +1,2 @@
+# Test dependencies (pytest-homeassistant-custom-component brings Home Assistant and pytest).
+pytest-homeassistant-custom-component==0.13.348
