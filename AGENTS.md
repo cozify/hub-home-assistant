@@ -107,11 +107,10 @@ for ever.
 
 - `hacs.json` in the root, `name` and `homeassistant` (the minimum version) set.
 - **The Marketplace installs a ZIP attached to the release** (`hacs.json`: `zip_release`, `filename`
-  `cozify_hub.zip`), not the repository's files. The workflow "Release" builds it from
-  `custom_components/cozify_hub/` when a release or pre-release is published, checks that the manifest
-  version is the tag, and attaches it. A release without the ZIP cannot be installed: if the workflow
-  fails, fix the cause and run it again by hand (Actions → Release → Run workflow, with the tag). The
-  ZIP's downloads are the download counts the README shows.
+  `cozify_hub.zip`), not the repository's files, so a release without the ZIP cannot be installed.
+  Releases are published by the workflow "Release" when their tag is pushed (see Making a release): it builds the ZIP from
+  `custom_components/cozify_hub/`, checks that the manifest version is the tag, attaches it to the draft
+  and publishes it. The ZIP's downloads are the download counts the README shows.
 - `manifest.json`: `domain`, `documentation`, `issue_tracker`, `codeowners`, `name`, `version`.
   `version` must equal the release tag. Versions sort in AwesomeVersion order:
   `0.1.2 < 0.2.0-rc1 < 0.2.0`.
@@ -127,15 +126,17 @@ for ever.
    testing the release candidate go into this branch.
 2. Set the version in `manifest.json`.
 3. **Release candidate:** version `X.Y.Z-rcN`. Publish a GitHub **pre-release** with tag `X.Y.Z-rcN`
-   from the release branch and the release notes as its body (below); check that the "Release"
-   workflow attached the ZIP. Testers turn
+   from the release branch: create it as a **draft** (pre-release) with the release notes as its body (below), then
+   push the tag `X.Y.Z-rcN` to the release commit. The "Release" workflow runs on the tag, attaches the
+   ZIP and publishes the draft. Never publish a release by hand: published releases are
+   immutable, and one without the ZIP cannot be installed. Testers turn
    on the repository's Pre-release switch in the Marketplace; nobody else is offered it. Test on a
    real Cozify HUB, upgrading from the previous release: devices and entities, their names and
    history, controls.
 4. **Final, only after the release candidate has been tested on a real Cozify HUB and a maintainer
    has said to release:** version `X.Y.Z` in `manifest.json`, squash-merge the pull request, then
-   publish a regular GitHub release with tag `X.Y.Z` on `main` and the release notes as its body. Tags
-   have no `v` prefix.
+   create a regular GitHub release with tag `X.Y.Z` on `main` as a draft with the release notes, and
+   push the tag; the "Release" workflow publishes it as above. Tags have no `v` prefix.
 5. Version tags cannot be changed or deleted except by organisation admins. Do not reuse a version.
 
 Before tagging, check the diff for private details and non-English code (see Rules).
