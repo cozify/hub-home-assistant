@@ -80,14 +80,10 @@ class CozifyHubClimate(CozifyHubEntity, ClimateEntity):
 
     async def async_set_temperature(self, **kwargs: Any) -> None:
         if (temp := kwargs.get(ATTR_TEMPERATURE)) is not None:
-            await self.coordinator.api.set_target_temperature(self._device_id, temp)
-            await self.coordinator.async_request_refresh()
+            await self._send(self.coordinator.api.set_target_temperature(self._device_id, temp))
 
     async def async_set_hvac_mode(self, hvac_mode: HVACMode) -> None:
         if not self._switchable:
             return
-        if hvac_mode == HVACMode.OFF:
-            await self.coordinator.api.turn_off(self._device_id)
-        else:
-            await self.coordinator.api.turn_on(self._device_id)
-        await self.coordinator.async_request_refresh()
+        api = self.coordinator.api
+        await self._send(api.turn_off(self._device_id) if hvac_mode == HVACMode.OFF else api.turn_on(self._device_id))

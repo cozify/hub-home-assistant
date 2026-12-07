@@ -1,8 +1,6 @@
 """Valve platform for Cozify HUB (VALVE, STATE_VALVE)."""
 from __future__ import annotations
 
-from typing import Any
-
 from homeassistant.components.valve import ValveDeviceClass, ValveEntity, ValveEntityFeature
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -25,7 +23,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry,
 
 
 class CozifyHubValve(CozifyHubEntity, ValveEntity):
-    """A valve. The hub's openPct is a fraction 0–1."""
+    """A valve. The hub's openPct is a fraction 0–1. Open and close are positions 100 and 0, which
+    Home Assistant sends through async_set_valve_position."""
 
     _attr_device_class = ValveDeviceClass.WATER
     _attr_reports_position = True
@@ -43,12 +42,5 @@ class CozifyHubValve(CozifyHubEntity, ValveEntity):
         fraction = self._device.get("open_fraction")
         return None if fraction is None else round(fraction * 100)
 
-    async def async_open_valve(self, **kwargs: Any) -> None:
-        await self.async_set_valve_position(100)
-
-    async def async_close_valve(self, **kwargs: Any) -> None:
-        await self.async_set_valve_position(0)
-
     async def async_set_valve_position(self, position: int) -> None:
-        await self.coordinator.api.set_valve_position(self._device_id, position / 100)
-        await self.coordinator.async_request_refresh()
+        await self._send(self.coordinator.api.set_valve_position(self._device_id, position / 100))

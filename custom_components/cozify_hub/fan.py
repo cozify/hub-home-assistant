@@ -90,8 +90,7 @@ class CozifyHubFan(CozifyHubEntity, FanEntity):
         return next((name for name, value in MODES.items() if value == mode), None) if self._vu else None
 
     async def _set(self, **state: Any) -> None:
-        await self.coordinator.api.set_ventilation(self._device_id, **state)
-        await self.coordinator.async_request_refresh()
+        await self._send(self.coordinator.api.set_ventilation(self._device_id, **state))
 
     async def async_set_percentage(self, percentage: int) -> None:
         if percentage == 0 and not self._vu:

@@ -41,9 +41,7 @@ class CozifyHubSwitch(CozifyHubEntity, SwitchEntity):
         return self._device.get("is_on")
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        await self.coordinator.api.turn_on(self._device_id)
-        await self.coordinator.async_request_refresh()
+        await self._send(self.coordinator.api.turn_on(self._device_id))
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        await self.coordinator.api.turn_off(self._device_id)
-        await self.coordinator.async_request_refresh()
+        await self._send(self.coordinator.api.turn_off(self._device_id))

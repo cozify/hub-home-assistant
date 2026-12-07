@@ -63,11 +63,11 @@ class CozifyHubCover(CozifyHubEntity, CoverEntity):
         return None if is_on is None else not is_on
 
     async def _open(self, is_open: bool) -> None:
+        api = self.coordinator.api
         if self._has_lift:
-            await self.coordinator.api.set_shutter_lift(self._device_id, 0 if is_open else 100)
+            await self._send(api.set_shutter_lift(self._device_id, 0 if is_open else 100))
         else:
-            await self.coordinator.api.set_shutter_open(self._device_id, is_open)
-        await self.coordinator.async_request_refresh()
+            await self._send(api.set_shutter_open(self._device_id, is_open))
 
     async def async_open_cover(self, **kwargs: Any) -> None:
         await self._open(True)
@@ -76,9 +76,9 @@ class CozifyHubCover(CozifyHubEntity, CoverEntity):
         await self._open(False)
 
     async def async_set_cover_position(self, **kwargs: Any) -> None:
-        await self.coordinator.api.set_shutter_lift(self._device_id, 100 - int(kwargs[ATTR_POSITION]))
-        await self.coordinator.async_request_refresh()
+        lift = 100 - int(kwargs[ATTR_POSITION])
+        await self._send(self.coordinator.api.set_shutter_lift(self._device_id, lift))
 
     async def async_set_cover_tilt_position(self, **kwargs: Any) -> None:
-        await self.coordinator.api.set_shutter_tilt(self._device_id, int(kwargs[ATTR_TILT_POSITION]))
-        await self.coordinator.async_request_refresh()
+        tilt = int(kwargs[ATTR_TILT_POSITION])
+        await self._send(self.coordinator.api.set_shutter_tilt(self._device_id, tilt))

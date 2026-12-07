@@ -97,16 +97,15 @@ class CozifyHubLight(CozifyHubEntity, LightEntity):
             h_rad = h_deg * math.pi / 180.0
             sat = s_pct / 100.0
             bri = kwargs[ATTR_BRIGHTNESS] / 255.0 if ATTR_BRIGHTNESS in kwargs else None
-            await api.set_color_hs(self._device_id, h_rad, sat, bri)
+            command = api.set_color_hs(self._device_id, h_rad, sat, bri)
         elif ATTR_COLOR_TEMP_KELVIN in kwargs:
             bri = kwargs[ATTR_BRIGHTNESS] / 255.0 if ATTR_BRIGHTNESS in kwargs else None
-            await api.set_color_temperature(self._device_id, kwargs[ATTR_COLOR_TEMP_KELVIN], bri)
+            command = api.set_color_temperature(self._device_id, kwargs[ATTR_COLOR_TEMP_KELVIN], bri)
         elif ATTR_BRIGHTNESS in kwargs:
-            await api.set_brightness(self._device_id, kwargs[ATTR_BRIGHTNESS] / 255.0)
+            command = api.set_brightness(self._device_id, kwargs[ATTR_BRIGHTNESS] / 255.0)
         else:
-            await api.turn_on(self._device_id)
-        await self.coordinator.async_request_refresh()
+            command = api.turn_on(self._device_id)
+        await self._send(command)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        await self.coordinator.api.turn_off(self._device_id)
-        await self.coordinator.async_request_refresh()
+        await self._send(self.coordinator.api.turn_off(self._device_id))
