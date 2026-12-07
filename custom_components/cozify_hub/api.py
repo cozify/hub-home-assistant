@@ -52,16 +52,7 @@ class CozifyHubApi:
         self._connection_mode = connection_mode
         self._cloud_token = cloud_token
         self._hub_host = hub_host
-        self._api_environment = api_environment
         self._cloud_base_url = API_URLS.get(api_environment, API_URLS[API_ENVIRONMENT_PRODUCTION])
-        self._cloud_fallback_url = API_URLS_FALLBACK.get(api_environment)
-
-    def update_tokens(self, cloud_token: str | None = None, hub_token: str | None = None) -> None:
-        """Update tokens."""
-        if cloud_token:
-            self._cloud_token = cloud_token
-        if hub_token:
-            self._hub_token = hub_token
 
     @property
     def _headers(self) -> dict[str, str]:
@@ -98,27 +89,12 @@ class CozifyHubApi:
                         return {}
                     try:
                         return await resp.json(content_type=None)
-                    except Exception:
+                    except ValueError:
                         return text
         except TimeoutError as err:
             raise CozifyHubConnectionError(f"Timeout: {method} {endpoint}") from err
         except aiohttp.ClientError as err:
             raise CozifyHubConnectionError(f"{method} {endpoint}: {type(err).__name__}") from err
-
-    # ── Hub Info ──
-
-    async def get_hub_info(self) -> dict[str, Any]:
-        """Get hub information."""
-        if self._connection_mode == CONNECTION_MODE_LOCAL:
-            url = f"http://{self._hub_host}:{COZIFY_LOCAL_API_PORT}/hub"
-            async with self._session.get(url, headers=self._headers, timeout=TIMEOUT) as resp:
-                resp.raise_for_status()
-                return await resp.json(content_type=None)
-        else:
-            url = f"{self._cloud_base_url}/hub/remote/hub"
-            async with self._session.get(url, headers=self._headers, ssl=True, timeout=TIMEOUT) as resp:
-                resp.raise_for_status()
-                return await resp.json(content_type=None)
 
     # ── Devices ──
 
@@ -130,9 +106,6 @@ class CozifyHubApi:
 
     async def get_scenes(self) -> dict[str, Any]:
         return await self._request("GET", "scenes")
-
-    async def get_rules(self) -> dict[str, Any]:
-        return await self._request("GET", "rules")
 
     async def get_groups(self) -> dict[str, Any]:
         return await self._request("GET", "groups")
@@ -216,9 +189,6 @@ class CozifyHubApi:
     async def activate_scene(self, scene_id: str) -> None:
         await self._request("PUT", "scenes/command", [{"id": scene_id, "type": "CMD_SCENE_ON"}])
 
-    async def deactivate_scene(self, scene_id: str) -> None:
-        await self._request("PUT", "scenes/command", [{"id": scene_id, "type": "CMD_SCENE_OFF"}])
-
 
 class CozifyHubAuth:
     """Sign in to the Cozify cloud and get the hubs' keys."""
@@ -270,17 +240,12 @@ class CozifyHubAuth:
         """The account's hubs: hub id → hub key."""
         return await self._call("GET", "/user/hubkeys", headers={"Authorization": cloud_token}, as_json=True)
 
-    async def refresh_session(self, cloud_token: str) -> str:
-        """Refresh the cloud token (it expires after about 28 days)."""
-        token = await self._call("POST", "/user/refreshsession", headers={"Authorization": cloud_token})
-        return token.strip().strip('"')
-
     async def get_hub_info_local(self, hub_host: str) -> dict[str, Any]:
         """The hub's own description from its local /hub endpoint (no key needed)."""
         url = f"http://{hub_host}:{COZIFY_LOCAL_API_PORT}/hub"
         try:
             async with self._session.get(url, timeout=LOCAL_INFO_TIMEOUT) as resp:
-                if resp.ok:
+                if resp.status < 400:
                     data = await resp.json(content_type=None)
                     return {"online": True, "reachable": True, **data}
                 return {"online": False, "reachable": True}

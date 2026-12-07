@@ -87,8 +87,8 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         @callback
         def _new_unique_id(entity: er.RegistryEntry) -> dict[str, str] | None:
             uid = entity.unique_id
-            if not uid.startswith(prefix):
-                return None
+            if not uid.startswith(prefix) or uid.startswith(f"{prefix}scene_"):
+                return None  # not ours, or a scene, whose unique id kept its prefix in version 2
             rest = uid[len(prefix):]
             for old, new in _V1_KEYS.items():
                 if rest.endswith(f"_{old}"):

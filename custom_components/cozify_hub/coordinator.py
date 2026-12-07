@@ -10,13 +10,23 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .api import CozifyHubApi, CozifyHubApiError, CozifyHubAuthError
+from .api import (
+    CozifyHubApi,
+    CozifyHubApiError,
+    CozifyHubAuthError,
+    CozifyHubConnectionError,
+)
 from .const import (
     CONNECTION_MODE_LOCAL,
     DEFAULT_SCAN_INTERVAL_CLOUD,
     DEFAULT_SCAN_INTERVAL_LOCAL,
     DOMAIN,
 )
+
+try:
+    from homeassistant.helpers.update_coordinator import UpdateFailedUnreachable
+except ImportError:  # Home Assistant before 2026.12: the coordinator logs a plain UpdateFailed once, as an error
+    UpdateFailedUnreachable = UpdateFailed
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -41,13 +51,21 @@ class CozifyHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                          update_interval=interval)
 
     async def _async_update_data(self) -> dict[str, Any]:
-        """Fetch the devices, and rooms, scenes, groups and alarms alongside them."""
+        """Fetch the devices, and rooms, scenes, groups and alarms alongside them.
+
+        Every failure is raised as UpdateFailed (UpdateFailedUnreachable when the hub does not answer),
+        so the coordinator logs once when the hub is lost and once when it is back, not on every poll.
+        """
         try:
             devices = await self.api.get_devices()
         except CozifyHubAuthError as err:
             raise ConfigEntryAuthFailed(str(err)) from err
+        except CozifyHubConnectionError as err:
+            raise UpdateFailedUnreachable(f"Cozify HUB not answering: {err}") from err
         except CozifyHubApiError as err:
             raise UpdateFailed(f"Cozify HUB: {err}") from err
+        if not isinstance(devices, dict):
+            raise UpdateFailed(f"Cozify HUB: unexpected answer to the device list ({type(devices).__name__})")
 
         # The rest only adds names and scenes: one that fails keeps its previous value.
         previous = self.data or {}
@@ -59,16 +77,16 @@ class CozifyHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         for key, result in zip(("rooms", "scenes", "groups", "alarms"), results, strict=True):
             if isinstance(result, CozifyHubAuthError):
                 raise ConfigEntryAuthFailed(str(result)) from result
-            if isinstance(result, BaseException):
-                _LOGGER.debug("Cozify HUB %s not updated: %s", key, result)
+            if isinstance(result, BaseException) or not isinstance(result, dict):
+                _LOGGER.debug("Cozify HUB %s not updated: %r", key, result)
                 extra[key] = previous.get(key, {})
             else:
-                extra[key] = result or {}
+                extra[key] = result
 
         room_names = {rid: rdata.get("name", rid) for rid, rdata in extra["rooms"].items()}
         normalized = {
             device_id: self._normalize(device_id, device_data, room_names)
-            for device_id, device_data in (devices or {}).items()
+            for device_id, device_data in devices.items()
         }
         return {"devices": normalized, **extra}
 
