@@ -50,13 +50,11 @@ local network.
 ## How it works
 
 - Sign-in: e-mail and one-time code → a Cozify cloud token → the hub's own key.
-- The hub is polled over its local API, `https://<hub-ip>:8893/cc/1.14/`, with the hub's self-signed
-  certificate.
+- The hub is polled over its local API, `http://<hub-ip>:8893/cc/1.14/`, on the local network.
 
 ## Troubleshooting
 
-- **Cannot connect:** check that the hub answers at `https://<hub-ip>:8893/hub` in a browser (accept the
-  self-signed certificate warning).
+- **Cannot connect:** check that the hub answers at `http://<hub-ip>:8893/hub` in a browser.
 - **Invalid code:** one-time codes are single-use and expire quickly; request a new one.
 - Debug logging in `configuration.yaml`:
   ```yaml
