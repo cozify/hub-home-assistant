@@ -97,7 +97,7 @@ after 60 days without activity; if the watch has stopped, enable it again under 
 - `validate.yml`: `hacs/action` and `hassfest`.
 - `tests.yml`: pytest per Home Assistant release.
 
-**Required on `main`** (ruleset "Protect default branch"): `Hassfest`, `HACS` and the pytest checks of
+**Required on `main`** (ruleset "Protect default branch"): `Hassfest`, `HACS`, `Sanity` and the pytest checks of
 the two supported Home Assistant releases (now `pytest (HA 2026.11)` and `pytest (HA 2026.12)`). When
 the window moves, change these names in the ruleset once the new checks have passed on that pull
 request and before merging it: the pull request no longer runs the old check, so it would wait for it
