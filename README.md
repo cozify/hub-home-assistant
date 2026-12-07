@@ -38,11 +38,17 @@ Assistant.
 
 ## Configuration
 
-Settings → Devices & services → Add integration → **Cozify HUB**:
+Settings → Devices & services → Add integration → **Cozify HUB**. The setup asks for three things, one
+step at a time:
 
-1. Enter the e-mail address of your Cozify account.
-2. Enter the one-time code sent to that address.
-3. Enter the local IP address of your hub (for example `192.0.2.75`).
+- **E-mail address**: the address you sign in to the Cozify app with. The Cozify cloud mails a sign-in
+  code to it.
+- **Sign-in code**: the one-time code in that e-mail. It is single-use and expires quickly; if it has
+  expired, start again to get a new one.
+- **The HUB's IP address (e.g. 192.0.2.75)**: the hub's address on your local network. Find it in your
+  router's list of connected devices or in the Cozify app. The hub must be on the Cozify account you
+  signed in with. Give it a fixed address (a DHCP reservation in the router) so it does not change; if
+  it does change, add the hub again with the new address and the existing hub takes it.
 
 The integration gets the hub's key through the Cozify cloud and then talks to the hub directly on the
 local network.
@@ -59,6 +65,9 @@ is changed on the hub or in your Cozify account.
 - The hub is polled over its local API, `http://<hub-ip>:8893/cc/1.14/`, on the local network, every
   10 seconds. A change made from Home Assistant is read back right away.
 - If the hub refuses the key, Home Assistant asks you to sign in again (Settings → Devices & services).
+- If the hub stops answering, its entities become unavailable. The log says so once, and once more when
+  the hub is back, not on every poll. A device the hub reports unreachable is unavailable on its own.
+- A command the hub does not take fails the action with an error, so automations and scripts see it.
 
 ## Troubleshooting
 

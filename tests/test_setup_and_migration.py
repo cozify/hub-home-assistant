@@ -86,3 +86,39 @@ async def test_entry_from_a_newer_release_is_refused(hass, hub_api):
     entry = MockConfigEntry(domain=DOMAIN, version=3, unique_id=HUB_ID, data=entry_data())
     await _setup(hass, entry)
     assert entry.state is ConfigEntryState.MIGRATION_ERROR
+
+
+async def test_version_1_migration_leaves_scenes_and_foreign_ids_alone(hass, hub_api):
+    """Scenes kept their prefixed unique id in version 2; an id without the prefix is not from 0.0.x."""
+    hub_api["get_scenes"].return_value = {"scene-1": {"id": "scene-1", "name": "Evening"}}
+    v1 = {"hub_host": HUB_IP, "hub_port": 8893, "cloud_token": "cloud-token", "hub_token": "hub-key",
+          "hub_id": HUB_ID}
+    entry = MockConfigEntry(domain=DOMAIN, version=1, unique_id=HUB_ID, title="", data=v1)
+    entry.add_to_hass(hass)
+    reg = er.async_get(hass)
+    scene = reg.async_get_or_create("scene", DOMAIN, f"{DOMAIN}_scene_scene-1", config_entry=entry,
+                                    suggested_object_id="evening")
+    plain = reg.async_get_or_create("switch", DOMAIN, "dev-plug", config_entry=entry, suggested_object_id="plug")
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert entry.state is ConfigEntryState.LOADED
+    assert entry.data["hub_name"] == "Cozify HUB"  # no title to take the name from
+    assert reg.async_get(scene.entity_id).unique_id == f"{DOMAIN}_scene_scene-1"
+    assert reg.async_get(plain.entity_id).unique_id == "dev-plug"
+    # the scene is the same entity, not a second one next to it
+    assert [e.entity_id for e in er.async_entries_for_config_entry(reg, entry.entry_id) if e.domain == "scene"] == [
+        scene.entity_id]
+
+
+async def test_cloud_connection_entry(hass, aioclient_mock):
+    """An entry with the cloud connection reads the hub through the cloud's remote path."""
+    from .conftest import HubHttp
+
+    hub = HubHttp(aioclient_mock, base="https://cloudapi.cozify.io/ui/0.2/hub/remote/cc/1.14")
+    entry = MockConfigEntry(domain=DOMAIN, version=2, unique_id=HUB_ID,
+                            data=entry_data(connection_mode="cloud", hub_host=None))
+    await _setup(hass, entry)
+    assert entry.state is ConfigEntryState.LOADED
+    headers = hub.calls("get", "devices")[0][3]
+    assert (headers["Authorization"], headers["X-Hub-Key"]) == ("cloud-token", "hub-key")

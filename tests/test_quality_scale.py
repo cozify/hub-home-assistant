@@ -1,4 +1,4 @@
-"""quality_scale.yaml lists every rule of Home Assistant's quality scale, and every Bronze rule is met.
+"""quality_scale.yaml lists every rule of Home Assistant's quality scale, and every Bronze and Silver rule is met.
 
 hassfest checks this file only for integrations in Home Assistant itself, so this test does it here.
 """
@@ -47,3 +47,8 @@ def test_every_rule_is_listed_with_a_known_status():
 def test_bronze_is_met():
     rules = yaml.safe_load(FILE.read_text(encoding="utf-8"))["rules"]
     assert [r for r in BRONZE if _status(rules[r]) == "todo"] == []
+
+
+def test_silver_is_met():
+    rules = yaml.safe_load(FILE.read_text(encoding="utf-8"))["rules"]
+    assert [r for r in SILVER if _status(rules[r]) == "todo"] == []

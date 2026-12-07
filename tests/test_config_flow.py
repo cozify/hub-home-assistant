@@ -103,3 +103,28 @@ async def test_unexpected_error_signing_in(hass, cloud):
     cloud["verify_otp"].side_effect = RuntimeError("boom")
     result = await _to_hub_ip(hass)
     assert result["step_id"] == "otp" and result["errors"] == {"base": "unknown"}
+
+
+async def test_reauth_form_keeps_the_stored_address_and_shows_errors(hass, cloud):
+    entry = MockConfigEntry(domain=DOMAIN, version=2, unique_id=HUB_ID, data=entry_data())
+    entry.add_to_hass(hass)
+    result = await entry.start_reauth_flow(hass)
+    assert result["data_schema"]({}) == {"email": EMAIL}  # the stored address is the default
+    cloud["request_otp"].side_effect = CozifyHubConnectionError("down")
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"email": EMAIL})
+    assert result["step_id"] == "reauth_confirm" and result["errors"] == {"base": "cannot_connect"}
+    cloud["request_otp"].side_effect = None
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"email": EMAIL})
+    assert result["step_id"] == "otp"
+    cloud["verify_otp"].side_effect = CozifyHubAuthError("wrong code")
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"otp": "000000"})
+    assert result["step_id"] == "otp" and result["errors"] == {"base": "invalid_auth"}
+    assert entry.data["hub_token"] == "hub-key"  # nothing changed by a failed attempt
+
+
+async def test_hub_that_answers_without_an_id(hass, cloud):
+    result = await _to_hub_ip(hass)
+    cloud["get_hub_info_local"].return_value = {"reachable": True, "online": False}
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"hub_ip": f" {HUB_IP} "})
+    assert result["errors"] == {"base": "cannot_connect"}
+    cloud["get_hub_info_local"].assert_awaited_with(HUB_IP)  # the address is trimmed

@@ -56,6 +56,27 @@ DEVICES.update({
                "state": {"type": "STATE_LIGHT", "isOn": True, "brightness": 1.0, "colorMode": "ct",
                          "temperature": 2700, "minTemperature": 2200, "maxTemperature": 4000}},
 })
+# The other shapes of the same platforms: what a platform offers depends on the device's capabilities.
+DEVICES.update({
+    "dev-hs": {"name": "Strip", "type": "LIGHT",
+               "capabilities": {"type": "SET", "values": ["ON_OFF", "BRIGHTNESS", "COLOR_HS"]},
+               "state": {"type": "STATE_LIGHT", "isOn": True, "brightness": 0.2, "colorMode": "hs",
+                         "hue": 3.141592653589793, "saturation": 0.5}},
+    "dev-onoff": {"name": "Lamp", "type": "LIGHT", "capabilities": {"type": "SET", "values": []},
+                  "state": {"type": "STATE_LIGHT", "isOn": False}},
+    "dev-radiator": {"name": "Radiator", "type": "THERMOSTAT",
+                     "capabilities": {"type": "SET", "values": ["CONTROL_TEMPERATURE", "TEMPERATURE"]},
+                     "state": {"type": "STATE_THERMOSTAT", "temperature": 19.0, "targetTemp": 21.0}},
+    "dev-awning": {"name": "Awning", "type": "SHUTTER", "capabilities": {"type": "SET", "values": ["SHUTTER"]},
+                   "state": {"type": "STATE_SHUTTER", "isOn": True}},
+    "dev-fan": {"name": "Exhaust", "type": "VENTILATION", "capabilities": {"type": "SET", "values": ["FAN_MODE"]},
+                "state": {"type": "STATE_VENTILATION", "fanMode": 6}},
+    "dev-fireplace": {"name": "Fireplace unit", "type": "VENTILATION",
+                      "capabilities": {"type": "SET", "values": ["VU", "VU_FN_FIREPLACE"]},
+                      "state": {"type": "STATE_VENTILATION", "mode": 3, "fn_fireplace": True}},
+    "dev-away": {"name": "Away plug", "type": "POWER_SOCKET", "capabilities": {"values": ["ON_OFF"]},
+                 "state": {"type": "STATE_SOCKET", "isOn": True, "reachable": False}},
+})
 ROOMS = {"room-1": {"id": "room-1", "name": "Hall"}}
 
 
@@ -71,6 +92,7 @@ def hub_api():
         turn_on=AsyncMock(), turn_off=AsyncMock(), set_brightness=AsyncMock(),
         set_color_temperature=AsyncMock(), set_target_temperature=AsyncMock(), set_shutter_lift=AsyncMock(),
         set_shutter_tilt=AsyncMock(), set_ventilation=AsyncMock(), set_valve_position=AsyncMock(),
+        set_color_hs=AsyncMock(), set_shutter_open=AsyncMock(), activate_scene=AsyncMock(),
     )
     with patch.multiple("custom_components.cozify_hub.api.CozifyHubApi", **mocks):
         yield mocks
@@ -96,3 +118,44 @@ def entry_data(**over):
             "hub_name": "Cozify HUB", "hub_host": HUB_IP}
     data.update(over)
     return data
+
+
+HUB_URL = f"http://{HUB_IP}:8893/cc/1.14"
+SCENES = {"scene-1": {"id": "scene-1", "name": "Evening"}}
+
+
+class HubHttp:
+    """The hub's local API at the HTTP level: the real client runs, and every command it sends is kept."""
+
+    def __init__(self, aioclient_mock, base=HUB_URL):
+        self.mock = aioclient_mock
+        self.base = base
+        self.answers = {"devices": DEVICES, "rooms": ROOMS, "scenes": SCENES, "groups": {}, "alarms": {}}
+        self.status = {}  # endpoint -> HTTP status to answer with
+        self.exc = {}  # endpoint -> exception to raise instead of answering
+        for endpoint in self.answers:
+            aioclient_mock.get(f"{base}/{endpoint}", side_effect=self._answer(endpoint))
+        for endpoint in ("devices/command", "scenes/command"):
+            aioclient_mock.put(f"{base}/{endpoint}", side_effect=self._answer(endpoint))
+
+    def _answer(self, endpoint):
+        from .common import AiohttpClientMockResponse
+
+        async def answer(method, url, data):
+            if endpoint in self.exc:
+                raise self.exc[endpoint]
+            status = self.status.get(endpoint, 200)
+            return AiohttpClientMockResponse(method, url, status=status, json=self.answers.get(endpoint))
+        return answer
+
+    def calls(self, method, endpoint):
+        return [c for c in self.mock.mock_calls if c[0].lower() == method and str(c[1]) == f"{self.base}/{endpoint}"]
+
+    def commands(self, endpoint="devices/command"):
+        """The bodies of the commands sent, oldest first."""
+        return [c[2] for c in self.calls("put", endpoint)]
+
+
+@pytest.fixture
+def hub_http(aioclient_mock):
+    return HubHttp(aioclient_mock)

@@ -34,11 +34,11 @@ Contributors' guidelines are in `.github/CONTRIBUTING.md`.
 ## Quality scale
 
 The target is the [Home Assistant integration quality scale](https://contributors.home-assistant.io/core/quality-scale/),
-one tier at a time: **Bronze now (reached), then Silver, then Gold**. Custom integrations get no tier
+one tier at a time: **Bronze and Silver reached, Gold next**. Custom integrations get no tier
 and the Marketplace shows none; the scale is our own bar. Every rule and its state is in
 `custom_components/cozify_hub/quality_scale.yaml` (`done`, `todo`, or `exempt` with a reason).
 hassfest does not read the file for custom integrations, so `tests/test_quality_scale.py` checks that
-every rule is listed and that Bronze has no `todo` (extend the check to each tier as it is reached). A change that breaks a `done`
+every rule is listed and that Bronze and Silver have no `todo` (extend the check to each tier as it is reached). A change that breaks a `done`
 rule is a bug; a change that completes a rule updates the file in the same pull request.
 
 **Bronze** (20 rules) is what it takes to be a sound integration: set up from the UI with a config
@@ -49,24 +49,33 @@ per-entry state in `entry.runtime_data`; a shared coordinator; entities with a u
 installing and removing. Here it is reached; actions, conditions, triggers, entity event setup and
 dependencies are exempt (there are none).
 
-**To Silver** (reliable in daily use), two rules are left:
+**Silver** (10 rules) is what makes it reliable in daily use, and it is reached:
 
-- `log-when-unavailable`: log once (info) when the hub stops answering and once when it is back, not
-  on every failed poll.
-- `test-coverage`: above 95 % for the integration's modules (`pytest --cov=custom_components.cozify_hub`),
-  platforms included.
+- `action-exceptions`: entity actions count, not only registered ones. Every command goes through
+  `send_command` in `entity.py`, which turns an API error into `HomeAssistantError`, so a command the
+  hub does not take fails the action instead of disappearing into the log.
+- `log-when-unavailable`: the coordinator raises `UpdateFailedUnreachable` (plain `UpdateFailed` before
+  Home Assistant 2026.12) when the hub does not answer and `UpdateFailed` for an answer it cannot read,
+  so the loss is logged once and the recovery once. Never log a failed poll yourself, and never let an
+  unexpected exception out of `_async_update_data` (the coordinator logs those on every poll).
+- `entity-unavailable`: `available` combines `super().available` with the device being in the hub's
+  list and not reported unreachable; scenes are coordinator entities too.
+- `test-coverage`: above 95 % for every module, in both test environments:
+  `pytest --cov=custom_components.cozify_hub --cov-report=term-missing`. Commands are tested at the
+  HTTP level (the `hub_http` fixture, on `aioclient_mock`), so a test asserts the exact body the hub
+  receives; `hub_api` patches the client away and is for tests about Home Assistant's side only.
+- Also: unloading, installation parameters (every setup field in the README under its form label),
+  `PARALLEL_UPDATES` in every platform, re-authentication, an owner. Configuration parameters are
+  exempt (no options).
 
-Done already: unloading, entity availability, installation parameters, `PARALLEL_UPDATES`,
-re-authentication, an owner; action exceptions and configuration parameters are exempt for now (no
-actions, no options).
-
-**Then Gold** (the best experience): `diagnostics` (redacted), `reconfiguration-flow` (change the
+**To Gold** (the best experience): `diagnostics` (redacted), `reconfiguration-flow` (change the
 hub's address), `discovery` and `discovery-update-info` (find the hub on the network and follow its
 address), `dynamic-devices` and `stale-devices` (devices added to or removed from the hub appear and
 disappear), `entity-translations` with the entity-name language choice as in the HAN integration,
-`exception-translations`, `icon-translations`, `entity-disabled-by-default`, `repair-issues`, and the
-README sections `docs-supported-devices`, `docs-examples`, `docs-use-cases` and
-`docs-known-limitations`. Platinum adds `strict-typing`.
+`exception-translations` (the `HomeAssistantError`s of `send_command` and the coordinator's
+`UpdateFailed` get translation keys), `icon-translations`, `entity-disabled-by-default`,
+`repair-issues`, and the README sections `docs-supported-devices`, `docs-examples`, `docs-use-cases`
+and `docs-known-limitations`. Platinum adds `strict-typing`.
 
 ## Supported Home Assistant versions
 
