@@ -35,6 +35,7 @@ CONF_HUB_ID = "hub_id"
 CONF_HUB_TOKEN = "hub_token"
 CONF_HUB_NAME = "hub_name"
 CONF_HUB_HOST = "hub_host"
+CONF_HUB_PORT = "hub_port"  # 0.0.x only; removed by the migration to version 2
 CONF_EMAIL = "email"
 
 # Platforms

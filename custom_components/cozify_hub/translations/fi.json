@@ -15,18 +15,18 @@
           "otp": "Kirjautumiskoodi"
         }
       },
-      "select_hub": {
-        "title": "Valitse HUB",
-        "description": "Tilillä on useita HUB-laitteita. Valitse konfiguroitava.",
-        "data": {
-          "hub": "Cozify HUB"
-        }
-      },
       "hub_ip": {
         "title": "HUB:n IP-osoite",
-        "description": "Automaattinen IP-osoitteen haku epäonnistui. Anna HUB:n paikallinen IP-osoite (löytyy reitittimestä tai Cozify-sovelluksesta).",
+        "description": "Anna HUB:n paikallinen IP-osoite. Sen näet reitittimestä tai Cozify-sovelluksesta.",
         "data": {
           "hub_ip": "HUB:n IP-osoite (esim. 192.0.2.75)"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Kirjaudu Cozifyyn uudelleen",
+        "description": "HUB hylkäsi tallennetun avaimen. Anna Cozify-tilisi sähköpostiosoite, niin saat uuden kirjautumiskoodin.",
+        "data": {
+          "email": "Sähköpostiosoite"
         }
       }
     },
@@ -34,10 +34,14 @@
       "cannot_connect": "Yhteys epäonnistui. Tarkista IP-osoite ja verkko.",
       "invalid_auth": "Virheellinen kirjautumiskoodi.",
       "no_hubs": "Tililtä ei löytynyt HUB-laitteita.",
-      "unknown": "Odottamaton virhe. Tarkista lokit."
+      "unknown": "Odottamaton virhe. Tarkista lokit.",
+      "invalid_email": "Cozify-pilvi ei hyväksynyt tätä sähköpostiosoitetta.",
+      "hub_not_on_account": "Tämä HUB ei ole Cozify-tilillä, jolla kirjauduit."
     },
     "abort": {
-      "already_configured": "Tämä Cozify HUB on jo konfiguroitu."
+      "already_configured": "Tämä Cozify HUB on jo konfiguroitu.",
+      "reauth_successful": "Kirjautuminen onnistui.",
+      "hub_not_on_account": "Tämä HUB ei ole Cozify-tilillä, jolla kirjauduit."
     }
   }
 }

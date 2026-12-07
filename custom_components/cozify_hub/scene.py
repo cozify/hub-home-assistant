@@ -8,13 +8,15 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN, MANUFACTURER
+from .const import DOMAIN
 from .coordinator import CozifyHubCoordinator
+
+PARALLEL_UPDATES = 1
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry,
                              async_add_entities: AddEntitiesCallback) -> None:
-    coordinator: CozifyHubCoordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinator: CozifyHubCoordinator = entry.runtime_data
     entities = [
         CozifyHubScene(coordinator, scene_id, scene_data)
         for scene_id, scene_data in coordinator.data.get("scenes", {}).items()

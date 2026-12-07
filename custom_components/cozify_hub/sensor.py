@@ -13,9 +13,10 @@ from homeassistant.const import (
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN
 from .coordinator import CozifyHubCoordinator
 from .entity import CozifyHubEntity
+
+PARALLEL_UPDATES = 0  # read from the coordinator
 
 # (data_key, name_suffix, device_class, unit, state_class, entity_category)
 SENSOR_TYPES: list[tuple] = [
@@ -44,7 +45,7 @@ SENSOR_TYPES: list[tuple] = [
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry,
                              async_add_entities: AddEntitiesCallback) -> None:
-    coordinator: CozifyHubCoordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinator: CozifyHubCoordinator = entry.runtime_data
     entities = []
     for device_id, device in coordinator.data["devices"].items():
         for key, name_suffix, dc, unit, sc, cat in SENSOR_TYPES:
@@ -62,7 +63,7 @@ class CozifyHubSensor(CozifyHubEntity, SensorEntity):
         super().__init__(coordinator, device_id)
         self._key = key
         self._attr_unique_id = f"{device_id}_{key}"
-        self._attr_name = f"{self._device.get('name', device_id)} {name_suffix}"
+        self._attr_name = name_suffix  # shown after the device name
         self._attr_device_class = device_class
         self._attr_native_unit_of_measurement = unit
         self._attr_state_class = state_class

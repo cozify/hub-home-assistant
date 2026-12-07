@@ -1,43 +1,46 @@
-"""Cover platform for Cozify HUB."""
+"""Cover platform for Cozify HUB: shutters and blinds (SHUTTER, STATE_SHUTTER)."""
 from __future__ import annotations
 
 from typing import Any
 
 from homeassistant.components.cover import (
-    CoverDeviceClass, CoverEntity, CoverEntityFeature,
+    ATTR_POSITION, ATTR_TILT_POSITION, CoverDeviceClass, CoverEntity, CoverEntityFeature,
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN
 from .coordinator import CozifyHubCoordinator
 from .entity import CozifyHubEntity
 
+PARALLEL_UPDATES = 1
+
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry,
-                             async_add_entities: AddEntitiesCallback) -> None:
-    coordinator: CozifyHubCoordinator = hass.data[DOMAIN][entry.entry_id]
-    entities = []
-    for device_id, device in coordinator.data["devices"].items():
-        caps = device.get("capabilities", [])
-        if any(c in caps for c in ("BLINDS", "LIFT", "SHUTTER")):
-            entities.append(CozifyHubCover(coordinator, device_id))
-    async_add_entities(entities)
+                            async_add_entities: AddEntitiesCallback) -> None:
+    coordinator: CozifyHubCoordinator = entry.runtime_data
+    async_add_entities(
+        CozifyHubCover(coordinator, device_id)
+        for device_id, device in coordinator.data["devices"].items()
+        if device.get("state_type") == "STATE_SHUTTER"
+    )
 
 
 class CozifyHubCover(CozifyHubEntity, CoverEntity):
-    """Cozify HUB cover."""
+    """A shutter. The hub's liftPct is 0 when open and 100 when closed; Home Assistant's position is
+    the other way round."""
 
-    _attr_device_class = CoverDeviceClass.BLIND
+    _attr_device_class = CoverDeviceClass.SHUTTER
 
     def __init__(self, coordinator: CozifyHubCoordinator, device_id: str) -> None:
         super().__init__(coordinator, device_id)
         self._attr_unique_id = device_id
-        self._attr_name = self._device.get("name", device_id)
+        self._attr_name = None  # the device name
         caps = self._device.get("capabilities", [])
-        features = (CoverEntityFeature.OPEN | CoverEntityFeature.CLOSE |
-                    CoverEntityFeature.SET_POSITION)
+        self._has_lift = "LIFT" in caps
+        features = CoverEntityFeature.OPEN | CoverEntityFeature.CLOSE
+        if self._has_lift:
+            features |= CoverEntityFeature.SET_POSITION
         if "TILT" in caps:
             features |= CoverEntityFeature.SET_TILT_POSITION
         self._attr_supported_features = features
@@ -45,32 +48,37 @@ class CozifyHubCover(CozifyHubEntity, CoverEntity):
     @property
     def current_cover_position(self) -> int | None:
         lift = self._device.get("lift_pct")
-        if lift is not None:
-            return int(lift)
-        pos = self._device.get("position")
-        return int(pos * 100) if pos is not None else None
+        return None if lift is None else 100 - int(lift)
 
     @property
     def current_cover_tilt_position(self) -> int | None:
-        return self._device.get("tilt_pct")
+        tilt = self._device.get("tilt_pct")
+        return None if tilt is None else int(tilt)
 
     @property
     def is_closed(self) -> bool | None:
-        pos = self.current_cover_position
-        return pos == 0 if pos is not None else None
+        if (pos := self.current_cover_position) is not None:
+            return pos == 0
+        is_on = self._device.get("is_on")
+        return None if is_on is None else not is_on
+
+    async def _open(self, is_open: bool) -> None:
+        if self._has_lift:
+            await self.coordinator.api.set_shutter_lift(self._device_id, 0 if is_open else 100)
+        else:
+            await self.coordinator.api.set_shutter_open(self._device_id, is_open)
+        await self.coordinator.async_request_refresh()
 
     async def async_open_cover(self, **kwargs: Any) -> None:
-        await self.coordinator.api.set_cover_position(self._device_id, 1.0)
-        await self.coordinator.async_request_refresh()
+        await self._open(True)
 
     async def async_close_cover(self, **kwargs: Any) -> None:
-        await self.coordinator.api.set_cover_position(self._device_id, 0.0)
-        await self.coordinator.async_request_refresh()
+        await self._open(False)
 
     async def async_set_cover_position(self, **kwargs: Any) -> None:
-        await self.coordinator.api.set_cover_position(self._device_id, kwargs["position"] / 100)
+        await self.coordinator.api.set_shutter_lift(self._device_id, 100 - int(kwargs[ATTR_POSITION]))
         await self.coordinator.async_request_refresh()
 
     async def async_set_cover_tilt_position(self, **kwargs: Any) -> None:
-        await self.coordinator.api.set_cover_tilt(self._device_id, kwargs["tilt_position"])
+        await self.coordinator.api.set_shutter_tilt(self._device_id, int(kwargs[ATTR_TILT_POSITION]))
         await self.coordinator.async_request_refresh()

@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from typing import Any
+from urllib.parse import urlencode
 
 import aiohttp
 
@@ -13,11 +14,13 @@ from .const import (
     API_ENVIRONMENT_PRODUCTION,
     COZIFY_API_VERSION,
     COZIFY_LOCAL_API_PORT,
-    CONNECTION_MODE_CLOUD,
     CONNECTION_MODE_LOCAL,
 )
 
 _LOGGER = logging.getLogger(__name__)
+
+TIMEOUT = aiohttp.ClientTimeout(total=15)
+LOCAL_INFO_TIMEOUT = aiohttp.ClientTimeout(total=5)
 
 
 class CozifyHubApiError(Exception):
@@ -60,14 +63,6 @@ class CozifyHubApi:
         if hub_token:
             self._hub_token = hub_token
 
-    def _get_ssl_context(self) -> bool:
-        # Local mode: hub uses self-signed cert — skip verification
-        # aiohttp accepts False to disable SSL verification without
-        # calling the blocking ssl.create_default_context()
-        if self._connection_mode == CONNECTION_MODE_LOCAL:
-            return False
-        return True
-
     @property
     def _headers(self) -> dict[str, str]:
         headers = {"Content-Type": "application/json", "Accept": "application/json"}
@@ -89,15 +84,12 @@ class CozifyHubApi:
         kwargs: dict = {"headers": self._headers, "json": data}
         if self._connection_mode != CONNECTION_MODE_LOCAL:
             kwargs["ssl"] = True
-        _LOGGER.debug("Request %s %s token=%s", method, url, self._hub_token[:8] if self._hub_token else "None")
         try:
             async with asyncio.timeout(15):
                 async with self._session.request(method, url, **kwargs) as resp:
-                    _LOGGER.debug("Response %s %s status=%s", method, url, resp.status)
-                    if resp.status == 401:
-                        body = await resp.text()
-                        _LOGGER.error("401 response body: %s", body[:200])
-                        raise CozifyHubAuthError("Authentication failed — token may be expired")
+                    _LOGGER.debug("%s %s: %s", method, endpoint, resp.status)
+                    if resp.status in (401, 403):
+                        raise CozifyHubAuthError(f"The hub refused the key ({resp.status})")
                     if resp.status == 408:
                         raise CozifyHubConnectionError("Hub not connected to cloud (408)")
                     resp.raise_for_status()
@@ -108,10 +100,10 @@ class CozifyHubApi:
                         return await resp.json(content_type=None)
                     except Exception:
                         return text
-        except asyncio.TimeoutError as err:
-            raise CozifyHubConnectionError(f"Timeout: {url}") from err
+        except TimeoutError as err:
+            raise CozifyHubConnectionError(f"Timeout: {method} {endpoint}") from err
         except aiohttp.ClientError as err:
-            raise CozifyHubConnectionError(f"Connection error: {err}") from err
+            raise CozifyHubConnectionError(f"{method} {endpoint}: {type(err).__name__}") from err
 
     # ── Hub Info ──
 
@@ -119,12 +111,12 @@ class CozifyHubApi:
         """Get hub information."""
         if self._connection_mode == CONNECTION_MODE_LOCAL:
             url = f"http://{self._hub_host}:{COZIFY_LOCAL_API_PORT}/hub"
-            async with self._session.get(url, headers=self._headers) as resp:
+            async with self._session.get(url, headers=self._headers, timeout=TIMEOUT) as resp:
                 resp.raise_for_status()
                 return await resp.json(content_type=None)
         else:
             url = f"{self._cloud_base_url}/hub/remote/hub"
-            async with self._session.get(url, headers=self._headers, ssl=True) as resp:
+            async with self._session.get(url, headers=self._headers, ssl=True, timeout=TIMEOUT) as resp:
                 resp.raise_for_status()
                 return await resp.json(content_type=None)
 
@@ -182,57 +174,42 @@ class CozifyHubApi:
             state["brightness"] = brightness
         await self._request("PUT", "devices/command", [{"id": device_id, "type": "CMD_DEVICE", "state": state}])
 
+    async def _set_state(self, device_id: str, state: dict[str, Any]) -> None:
+        """CMD_DEVICE with a partial state. The hub ignores a state without its ``type``."""
+        await self._request("PUT", "devices/command", [{"id": device_id, "type": "CMD_DEVICE", "state": state}])
+
     async def set_target_temperature(self, device_id: str, temperature: float) -> None:
-        await self._request("PUT", "devices/command", [{
-            "id": device_id, "type": "CMD_DEVICE",
-            "state": {"type": "STATE_THERMOSTAT", "targetTemperature": temperature},
-        }])
+        """Thermostat setpoint in °C."""
+        await self._set_state(device_id, {"type": "STATE_THERMOSTAT", "targetTemp": temperature})
 
-    async def set_climate_mode(self, device_id: str, mode: int) -> None:
-        await self._request("PUT", "devices/command", [{
-            "id": device_id, "type": "CMD_DEVICE",
-            "state": {"mode": mode},
-        }])
+    async def set_shutter_lift(self, device_id: str, lift_pct: int) -> None:
+        """Shutter lift 0–100, 0 = open, 100 = closed."""
+        await self._set_state(device_id, {"type": "STATE_SHUTTER", "liftPct": lift_pct})
 
-    async def set_climate_preset(self, device_id: str, preset: int) -> None:
-        await self._request("PUT", "devices/command", [{
-            "id": device_id, "type": "CMD_DEVICE",
-            "state": {"preset": preset},
-        }])
+    async def set_shutter_tilt(self, device_id: str, tilt_pct: int) -> None:
+        """Shutter tilt 0–100."""
+        await self._set_state(device_id, {"type": "STATE_SHUTTER", "tiltPct": tilt_pct})
 
-    async def set_cover_position(self, device_id: str, position: float) -> None:
-        """Set cover position 0.0–1.0."""
-        await self._request("PUT", "devices/command", [{
-            "id": device_id, "type": "CMD_DEVICE",
-            "state": {"type": "STATE_BLINDS", "position": position},
-        }])
+    async def set_shutter_open(self, device_id: str, is_open: bool) -> None:
+        """Open or close a shutter that has no position (isOn means open)."""
+        await self._set_state(device_id, {"type": "STATE_SHUTTER", "isOn": is_open})
 
-    async def set_cover_tilt(self, device_id: str, tilt_pct: int) -> None:
-        await self._request("PUT", "devices/command", [{
-            "id": device_id, "type": "CMD_DEVICE",
-            "state": {"tiltPct": tilt_pct},
-        }])
+    async def set_ventilation(self, device_id: str, *, mode: int | None = None, fan_mode: int | None = None,
+                              fireplace: bool | None = None) -> None:
+        """Ventilation unit: mode TRAVELING 1, AWAY 2, HOME 3, BOOST 4; fanMode MIN 1 … MAX 5, AUTO 6;
+        the fireplace function on or off."""
+        state: dict[str, Any] = {"type": "STATE_VENTILATION"}
+        if mode is not None:
+            state["mode"] = mode
+        if fan_mode is not None:
+            state["fanMode"] = fan_mode
+        if fireplace is not None:
+            state["fn_fireplace"] = fireplace
+        await self._set_state(device_id, state)
 
-    async def set_ventilation_mode(self, device_id: str, mode: int) -> None:
-        """VU modes: STOPPED=0, MIN=1, STANDARD=2, MAX=3, BOOST=4."""
-        await self._request("PUT", "devices/command", [{
-            "id": device_id, "type": "CMD_DEVICE",
-            "state": {"mode": mode},
-        }])
-
-    async def set_fan_mode(self, device_id: str, fan_mode: int) -> None:
-        """Fan modes: OFF=0, LOW=1, MEDIUM=2, HIGH=3, ON=4, AUTO=5, SMART=6."""
-        await self._request("PUT", "devices/command", [{
-            "id": device_id, "type": "CMD_DEVICE",
-            "state": {"fanMode": fan_mode},
-        }])
-
-    async def set_valve_position(self, device_id: str, open_pct: float) -> None:
-        """Set valve open percentage 0.0–100.0."""
-        await self._request("PUT", "devices/command", [{
-            "id": device_id, "type": "CMD_DEVICE",
-            "state": {"openPct": open_pct},
-        }])
+    async def set_valve_position(self, device_id: str, fraction: float) -> None:
+        """Valve opening as a fraction 0–1."""
+        await self._set_state(device_id, {"type": "STATE_VALVE", "openPct": fraction})
 
     # ── Scene Commands ──
 
@@ -242,38 +219,9 @@ class CozifyHubApi:
     async def deactivate_scene(self, scene_id: str) -> None:
         await self._request("PUT", "scenes/command", [{"id": scene_id, "type": "CMD_SCENE_OFF"}])
 
-    # ── Long Polling ──
-
-    async def poll_device_deltas(self, ts: int, cozify_uuid: str) -> dict[str, Any]:
-        """Long-poll for device state deltas. Hub holds connection up to 12s."""
-        if self._connection_mode == CONNECTION_MODE_LOCAL:
-            url = f"http://{self._hub_host}:{COZIFY_LOCAL_API_PORT}/cc/{COZIFY_API_VERSION}/hub/poll"
-        else:
-            url = f"{self._cloud_base_url}/hub/remote/cc/{COZIFY_API_VERSION}/hub/poll"
-
-        params = {"ts": ts, "cozify_uuid": cozify_uuid}
-        try:
-            async with self._session.get(
-                url, headers=self._headers, params=params,
-                ssl=self._get_ssl_context(),
-                timeout=aiohttp.ClientTimeout(total=14),
-            ) as resp:
-                if resp.status == 304:
-                    return {}
-                if resp.status == 408:
-                    raise CozifyHubConnectionError("Hub not connected to cloud (408)")
-                if resp.status == 401:
-                    raise CozifyHubAuthError("Authentication failed")
-                resp.raise_for_status()
-                return await resp.json(content_type=None)
-        except asyncio.TimeoutError:
-            return {}
-        except aiohttp.ClientError as err:
-            raise CozifyHubConnectionError(f"Poll error: {err}") from err
-
 
 class CozifyHubAuth:
-    """Handle Cozify cloud authentication."""
+    """Sign in to the Cozify cloud and get the hubs' keys."""
 
     def __init__(self, session: aiohttp.ClientSession,
                  api_environment: str = API_ENVIRONMENT_PRODUCTION) -> None:
@@ -281,84 +229,60 @@ class CozifyHubAuth:
         self._base_url = API_URLS.get(api_environment, API_URLS[API_ENVIRONMENT_PRODUCTION])
         self._fallback_url = API_URLS_FALLBACK.get(api_environment)
 
-    async def _post(self, path: str, data: str | None = None,
-                    headers: dict | None = None) -> str:
-        url = f"{self._base_url}{path}"
+    async def _call(self, method: str, path: str, *, data: str | None = None,
+                    headers: dict | None = None, as_json: bool = False) -> Any:
+        """Call the cloud, trying the fallback address if the main one refuses the path."""
+        urls = [self._base_url] + ([self._fallback_url] if self._fallback_url else [])
+        status = 0
         try:
-            async with self._session.post(url, data=data, headers=headers or {}) as resp:
-                if resp.status in (401, 403, 404) and self._fallback_url:
-                    url = f"{self._fallback_url}{path}"
-                    async with self._session.post(url, data=data, headers=headers or {}) as resp2:
-                        resp2.raise_for_status()
-                        return await resp2.text()
-                resp.raise_for_status()
-                return await resp.text()
+            for base in urls:
+                async with self._session.request(method, f"{base}{path}", data=data,
+                                                 headers=headers or {}, timeout=TIMEOUT) as resp:
+                    status = resp.status
+                    if status in (401, 403, 404) and base != urls[-1]:
+                        continue
+                    if status in (400, 401, 403):
+                        raise CozifyHubAuthError(f"The Cozify cloud refused the request ({status})")
+                    resp.raise_for_status()
+                    return await resp.json(content_type=None) if as_json else await resp.text()
+        except TimeoutError as err:
+            raise CozifyHubConnectionError("Timeout calling the Cozify cloud") from err
+        except aiohttp.ClientResponseError as err:
+            raise CozifyHubConnectionError(f"The Cozify cloud answered {err.status}") from err
         except aiohttp.ClientError as err:
-            raise CozifyHubConnectionError(f"Request failed: {err}") from err
+            raise CozifyHubConnectionError(f"Cozify cloud: {type(err).__name__}") from err
+        raise CozifyHubConnectionError(f"The Cozify cloud answered {status}")
 
     async def request_otp(self, email: str) -> None:
-        """Request OTP email."""
-        await self._post(f"/user/requestlogin?email={email}")
+        """Ask the cloud to mail a one-time sign-in code."""
+        await self._call("POST", f"/user/requestlogin?{urlencode({'email': email})}")
 
     async def verify_otp(self, email: str, otp: str) -> str:
-        """Verify OTP, return cloud token."""
-        token = await self._post(
-            "/user/emaillogin",
-            data=f"email={email}&password={otp}",
+        """Sign in with the one-time code; returns the cloud token."""
+        token = await self._call(
+            "POST", "/user/emaillogin",
+            data=urlencode({"email": email, "password": otp}),
             headers={"Content-Type": "application/x-www-form-urlencoded"},
         )
         return token.strip().strip('"')
 
     async def get_hub_keys(self, cloud_token: str) -> dict[str, str]:
-        """Get hub_id → hub_token mapping."""
-        url = f"{self._base_url}/user/hubkeys"
-        async with self._session.get(url, headers={"Authorization": cloud_token}) as resp:
-            if resp.status in (401, 403, 404) and self._fallback_url:
-                url = f"{self._fallback_url}/user/hubkeys"
-                async with self._session.get(url, headers={"Authorization": cloud_token}) as resp2:
-                    resp2.raise_for_status()
-                    return await resp2.json(content_type=None)
-            resp.raise_for_status()
-            return await resp.json(content_type=None)
+        """The account's hubs: hub id → hub key."""
+        return await self._call("GET", "/user/hubkeys", headers={"Authorization": cloud_token}, as_json=True)
 
     async def refresh_session(self, cloud_token: str) -> str:
-        """Refresh cloud token (~28 day expiry)."""
-        token = await self._post("/user/refreshsession",
-                                 headers={"Authorization": cloud_token})
+        """Refresh the cloud token (it expires after about 28 days)."""
+        token = await self._call("POST", "/user/refreshsession", headers={"Authorization": cloud_token})
         return token.strip().strip('"')
 
-    async def get_hub_lan_ips(self, cloud_token: str) -> list[str]:
-        """Discover hub LAN IP addresses."""
-        url = f"{self._base_url}/hub/lan_ip"
-        async with self._session.get(url, headers={"Authorization": cloud_token}) as resp:
-            resp.raise_for_status()
-            return await resp.json(content_type=None)
-
-    async def get_hub_info_cloud(self, cloud_token: str, hub_token: str) -> dict[str, Any]:
-        """Get hub info via cloud."""
-        url = f"{self._base_url}/hub/remote/hub"
-        headers = {"Authorization": cloud_token, "X-Hub-Key": hub_token}
-        try:
-            async with self._session.get(url, headers=headers) as resp:
-                if resp.ok:
-                    data = await resp.json(content_type=None)
-                    return {"online": True, **data}
-                return {"online": False}
-        except aiohttp.ClientError:
-            return {"online": False}
-
-    async def get_hub_info_local(self, hub_host: str, hub_token: str) -> dict[str, Any]:
-        """Get hub info via local connection."""
+    async def get_hub_info_local(self, hub_host: str) -> dict[str, Any]:
+        """The hub's own description from its local /hub endpoint (no key needed)."""
         url = f"http://{hub_host}:{COZIFY_LOCAL_API_PORT}/hub"
         try:
-            async with self._session.get(
-                url,
-                headers={"Authorization": hub_token},
-                timeout=aiohttp.ClientTimeout(total=5),
-            ) as resp:
+            async with self._session.get(url, timeout=LOCAL_INFO_TIMEOUT) as resp:
                 if resp.ok:
                     data = await resp.json(content_type=None)
                     return {"online": True, "reachable": True, **data}
                 return {"online": False, "reachable": True}
-        except aiohttp.ClientError:
+        except (TimeoutError, aiohttp.ClientError):
             return {"online": False, "reachable": False}

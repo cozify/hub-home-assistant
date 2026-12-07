@@ -15,18 +15,18 @@
           "otp": "Inloggningskod"
         }
       },
-      "select_hub": {
-        "title": "Välj HUB",
-        "description": "Kontot har flera HUB-enheter. Välj den som ska konfigureras.",
-        "data": {
-          "hub": "Cozify HUB"
-        }
-      },
       "hub_ip": {
         "title": "HUB:ens IP-adress",
-        "description": "HUB:ens adress kunde inte hittas automatiskt. Ange dess lokala IP-adress (visas i routern eller i Cozify-appen).",
+        "description": "Ange HUB:ens lokala IP-adress. Den visas i routern eller i Cozify-appen.",
         "data": {
           "hub_ip": "HUB:ens IP-adress (t.ex. 192.0.2.75)"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Logga in på Cozify igen",
+        "description": "HUB:en avvisade den sparade nyckeln. Ange e-postadressen till ditt Cozify-konto för att få en ny inloggningskod.",
+        "data": {
+          "email": "E-postadress"
         }
       }
     },
@@ -34,10 +34,14 @@
       "cannot_connect": "Anslutningen misslyckades. Kontrollera IP-adressen och nätverket.",
       "invalid_auth": "Fel inloggningskod.",
       "no_hubs": "Inga HUB-enheter hittades på kontot.",
-      "unknown": "Oväntat fel. Se loggarna."
+      "unknown": "Oväntat fel. Se loggarna.",
+      "invalid_email": "Cozify-molnet godkände inte den här e-postadressen.",
+      "hub_not_on_account": "Den här HUB:en finns inte på Cozify-kontot du loggade in med."
     },
     "abort": {
-      "already_configured": "Den här Cozify HUB är redan konfigurerad."
+      "already_configured": "Den här Cozify HUB är redan konfigurerad.",
+      "reauth_successful": "Inloggningen lyckades.",
+      "hub_not_on_account": "Den här HUB:en finns inte på Cozify-kontot du loggade in med."
     }
   }
 }

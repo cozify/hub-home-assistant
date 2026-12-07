@@ -1,0 +1,99 @@
+"""Adding a hub, its errors, and signing in again."""
+import pytest
+from homeassistant import config_entries
+from homeassistant.data_entry_flow import FlowResultType
+
+from custom_components.cozify_hub.api import CozifyHubAuthError, CozifyHubConnectionError
+
+from .common import MockConfigEntry
+from .conftest import EMAIL, HUB_ID, HUB_IP, entry_data
+
+DOMAIN = "cozify_hub"
+
+
+async def _to_hub_ip(hass):
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"email": f" {EMAIL} "})
+    assert result["step_id"] == "otp"
+    assert result["description_placeholders"] == {"email": EMAIL}
+    return await hass.config_entries.flow.async_configure(result["flow_id"], {"otp": "123456"})
+
+
+async def test_full_flow_creates_the_entry(hass, cloud, hub_api):
+    result = await _to_hub_ip(hass)
+    assert result["step_id"] == "hub_ip"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"hub_ip": HUB_IP})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == "Cozify HUB"
+    assert result["result"].unique_id == HUB_ID
+    assert result["data"] == entry_data()
+    cloud["request_otp"].assert_awaited_once_with(EMAIL)
+
+
+@pytest.mark.parametrize(("error", "expected"), [
+    (CozifyHubAuthError("refused"), "invalid_email"),
+    (CozifyHubConnectionError("down"), "cannot_connect"),
+    (RuntimeError("boom"), "unknown"),
+])
+async def test_email_step_errors(hass, cloud, error, expected):
+    cloud["request_otp"].side_effect = error
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"email": EMAIL})
+    assert result["type"] is FlowResultType.FORM and result["errors"] == {"base": expected}
+
+
+@pytest.mark.parametrize(("error", "expected"), [
+    (CozifyHubAuthError("wrong code"), "invalid_auth"),
+    (CozifyHubConnectionError("down"), "cannot_connect"),
+])
+async def test_code_step_errors(hass, cloud, error, expected):
+    cloud["verify_otp"].side_effect = error
+    result = await _to_hub_ip(hass)
+    assert result["step_id"] == "otp" and result["errors"] == {"base": expected}
+
+
+async def test_no_hubs_on_the_account(hass, cloud):
+    cloud["get_hub_keys"].return_value = {}
+    result = await _to_hub_ip(hass)
+    assert result["errors"] == {"base": "no_hubs"}
+
+
+async def test_hub_not_reachable_or_on_another_account(hass, cloud):
+    result = await _to_hub_ip(hass)
+    cloud["get_hub_info_local"].return_value = {"reachable": False, "online": False}
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"hub_ip": HUB_IP})
+    assert result["errors"] == {"base": "cannot_connect"}
+    cloud["get_hub_info_local"].return_value = {"reachable": True, "hubId": "other-hub"}
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"hub_ip": HUB_IP})
+    assert result["errors"] == {"base": "hub_not_on_account"}
+
+
+async def test_same_hub_again_aborts_and_keeps_the_new_address(hass, cloud, hub_api):
+    entry = MockConfigEntry(domain=DOMAIN, version=2, unique_id=HUB_ID, data=entry_data(hub_host="192.0.2.1"))
+    entry.add_to_hass(hass)
+    result = await _to_hub_ip(hass)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"hub_ip": HUB_IP})
+    assert result["type"] is FlowResultType.ABORT and result["reason"] == "already_configured"
+    assert entry.data["hub_host"] == HUB_IP
+
+
+async def test_reauth_replaces_the_keys(hass, cloud, hub_api):
+    entry = MockConfigEntry(domain=DOMAIN, version=2, unique_id=HUB_ID,
+                            data=entry_data(cloud_token="old", hub_token="old"))
+    entry.add_to_hass(hass)
+    result = await entry.start_reauth_flow(hass)
+    assert result["step_id"] == "reauth_confirm"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"email": EMAIL})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"otp": "123456"})
+    assert result["type"] is FlowResultType.ABORT and result["reason"] == "reauth_successful"
+    assert entry.data["hub_token"] == "hub-key" and entry.data["cloud_token"] == "cloud-token"
+
+
+async def test_reauth_with_an_account_without_the_hub(hass, cloud):
+    entry = MockConfigEntry(domain=DOMAIN, version=2, unique_id=HUB_ID, data=entry_data())
+    entry.add_to_hass(hass)
+    cloud["get_hub_keys"].return_value = {"other-hub": "key"}
+    result = await entry.start_reauth_flow(hass)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"email": EMAIL})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"otp": "123456"})
+    assert result["type"] is FlowResultType.ABORT and result["reason"] == "hub_not_on_account"

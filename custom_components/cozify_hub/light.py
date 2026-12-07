@@ -15,20 +15,18 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN
 from .coordinator import CozifyHubCoordinator
 from .entity import CozifyHubEntity
+
+PARALLEL_UPDATES = 1
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry,
                              async_add_entities: AddEntitiesCallback) -> None:
-    coordinator: CozifyHubCoordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinator: CozifyHubCoordinator = entry.runtime_data
     entities = []
     for device_id, device in coordinator.data["devices"].items():
-        caps = device.get("capabilities", [])
-        dtype = device.get("type", "")
-        if (dtype in ("LIGHT", "DIMMER") or
-                any(c in caps for c in ("BRIGHTNESS", "COLOR_HS", "COLOR_TEMP"))):
+        if device.get("state_type") == "STATE_LIGHT":
             entities.append(CozifyHubLight(coordinator, device_id))
     async_add_entities(entities)
 
@@ -36,13 +34,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry,
 class CozifyHubLight(CozifyHubEntity, LightEntity):
     """Cozify HUB light."""
 
-    _attr_min_color_temp_kelvin = 2000
-    _attr_max_color_temp_kelvin = 6500
-
     def __init__(self, coordinator: CozifyHubCoordinator, device_id: str) -> None:
         super().__init__(coordinator, device_id)
         self._attr_unique_id = device_id
-        self._attr_name = self._device.get("name", device_id)
+        self._attr_name = None  # the device name
+        low, high = self._device.get("min_color_temperature"), self._device.get("max_color_temperature")
+        self._attr_min_color_temp_kelvin = int(low) if low and low > 0 else 2000
+        self._attr_max_color_temp_kelvin = int(high) if high and high > 0 else 6500
         caps = self._device.get("capabilities", [])
         modes: set[ColorMode] = set()
         if "COLOR_HS" in caps:
@@ -64,8 +62,14 @@ class CozifyHubLight(CozifyHubEntity, LightEntity):
             self._attr_color_mode = ColorMode.ONOFF
 
     @property
-    def is_on(self) -> bool:
-        return self._device.get("is_on", False)
+    def is_on(self) -> bool | None:
+        return self._device.get("is_on")
+
+    @property
+    def color_mode(self) -> ColorMode:
+        modes = self._attr_supported_color_modes
+        current = {"hs": ColorMode.HS, "ct": ColorMode.COLOR_TEMP}.get(self._device.get("color_mode") or "")
+        return current if current in modes else self._attr_color_mode
 
     @property
     def brightness(self) -> int | None:
@@ -76,7 +80,7 @@ class CozifyHubLight(CozifyHubEntity, LightEntity):
     def hs_color(self) -> tuple[float, float] | None:
         hue = self._device.get("hue")
         sat = self._device.get("saturation")
-        if hue is not None and sat is not None:
+        if hue is not None and sat is not None and hue >= 0 and sat >= 0:  # -1 when not in use
             return (hue * 180.0 / math.pi, sat * 100.0)
         return None
 
