@@ -15,18 +15,18 @@
           "otp": "Sign-in code"
         }
       },
-      "select_hub": {
-        "title": "Choose a HUB",
-        "description": "The account has several HUBs. Choose the one to set up.",
-        "data": {
-          "hub": "Cozify HUB"
-        }
-      },
       "hub_ip": {
         "title": "The HUB's IP address",
-        "description": "The HUB's address could not be found automatically. Enter its local IP address (shown in your router or in the Cozify app).",
+        "description": "Enter the HUB's local IP address. It is shown in your router or in the Cozify app.",
         "data": {
           "hub_ip": "The HUB's IP address (e.g. 192.0.2.75)"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Sign in to Cozify again",
+        "description": "The hub refused the stored key. Enter the e-mail address of your Cozify account to get a new sign-in code.",
+        "data": {
+          "email": "E-mail address"
         }
       }
     },
@@ -34,10 +34,14 @@
       "cannot_connect": "Could not connect. Check the IP address and the network.",
       "invalid_auth": "Wrong sign-in code.",
       "no_hubs": "No HUBs were found on the account.",
-      "unknown": "Unexpected error. See the logs."
+      "unknown": "Unexpected error. See the logs.",
+      "invalid_email": "The Cozify cloud did not accept this e-mail address.",
+      "hub_not_on_account": "This HUB is not on the Cozify account you signed in with."
     },
     "abort": {
-      "already_configured": "This Cozify HUB is already set up."
+      "already_configured": "This Cozify HUB is already set up.",
+      "reauth_successful": "Signed in again.",
+      "hub_not_on_account": "This HUB is not on the Cozify account you signed in with."
     }
   }
 }

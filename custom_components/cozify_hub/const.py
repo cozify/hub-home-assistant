@@ -5,14 +5,14 @@ DOMAIN = "cozify_hub"
 MANUFACTURER = "Cozify"
 
 # API Configuration
-API_URLS = {
-    "production": "https://cloudapi.cozify.io/ui/0.2",
-    "development": "https://testapi.cozify.fi/ui/0.2",
-}
-API_URLS_FALLBACK = {
-    "production": "https://cloud2.cozify.fi/ui/0.2",
-}
-COZIFY_API_VERSION = "1.14"
+# The Cozify cloud. One account and one sign-in serve both production addresses; a hub talks to the one its
+# firmware knows, so the remote relay to a hub goes there: before 1.14.15 api.cozify.fi, from 1.14.15 cloudapi.cozify.io.
+CLOUD_URL = "https://cloudapi.cozify.io/ui/0.2"
+CLOUD_URL_LEGACY = "https://api.cozify.fi/ui/0.2"
+CLOUD_URL_DEVELOPMENT = "https://testapi.cozify.fi/ui/0.2"
+CLOUD_URL_SINCE = (1, 14, 15)
+# Hub API prefix when the hub's version is not known: /cc/<first two version components>/
+DEFAULT_API_VERSION = "1.14"
 COZIFY_LOCAL_API_PORT = 8893
 
 # Connection modes
@@ -35,7 +35,9 @@ CONF_HUB_ID = "hub_id"
 CONF_HUB_TOKEN = "hub_token"
 CONF_HUB_NAME = "hub_name"
 CONF_HUB_HOST = "hub_host"
+CONF_HUB_PORT = "hub_port"  # 0.0.x only; removed by the migration to version 2
 CONF_EMAIL = "email"
+CONF_HUB_VERSION = "hub_version"  # firmware version the hub last reported, e.g. 1.14.12.20
 
 # Platforms
 PLATFORMS = [

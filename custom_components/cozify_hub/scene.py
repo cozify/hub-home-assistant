@@ -7,14 +7,18 @@ from homeassistant.components.scene import Scene
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN, MANUFACTURER
+from .const import DOMAIN
 from .coordinator import CozifyHubCoordinator
+from .entity import send_command
+
+PARALLEL_UPDATES = 1
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry,
                              async_add_entities: AddEntitiesCallback) -> None:
-    coordinator: CozifyHubCoordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinator: CozifyHubCoordinator = entry.runtime_data
     entities = [
         CozifyHubScene(coordinator, scene_id, scene_data)
         for scene_id, scene_data in coordinator.data.get("scenes", {}).items()
@@ -22,17 +26,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry,
     async_add_entities(entities)
 
 
-class CozifyHubScene(Scene):
-    """Cozify HUB scene."""
+class CozifyHubScene(CoordinatorEntity[CozifyHubCoordinator], Scene):
+    """A scene on the hub. It belongs to no device, so its name is the whole name; it is unavailable
+    while the hub does not answer."""
 
-    _attr_has_entity_name = False
+    _attr_has_entity_name = True
 
     def __init__(self, coordinator: CozifyHubCoordinator,
                  scene_id: str, scene_data: dict) -> None:
-        self._coordinator = coordinator
+        super().__init__(coordinator)
         self._scene_id = scene_id
         self._attr_unique_id = f"{DOMAIN}_scene_{scene_id}"
         self._attr_name = scene_data.get("name", scene_id)
 
     async def async_activate(self, **kwargs: Any) -> None:
-        await self._coordinator.api.activate_scene(self._scene_id)
+        await send_command(self.coordinator, self.coordinator.api.activate_scene(self._scene_id))

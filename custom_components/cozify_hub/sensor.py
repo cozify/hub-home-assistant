@@ -6,16 +6,17 @@ from homeassistant.components.sensor import (
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
-    PERCENTAGE, LIGHT_LUX, CONCENTRATION_PARTS_PER_MILLION,
+    PERCENTAGE, LIGHT_LUX, UnitOfRatio,
     SIGNAL_STRENGTH_DECIBELS_MILLIWATT, EntityCategory,
     UnitOfEnergy, UnitOfPower, UnitOfPressure, UnitOfTemperature, UnitOfVolume,
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN
 from .coordinator import CozifyHubCoordinator
 from .entity import CozifyHubEntity
+
+PARALLEL_UPDATES = 0  # read from the coordinator
 
 # (data_key, name_suffix, device_class, unit, state_class, entity_category)
 SENSOR_TYPES: list[tuple] = [
@@ -23,8 +24,8 @@ SENSOR_TYPES: list[tuple] = [
     ("humidity", "Humidity", SensorDeviceClass.HUMIDITY, PERCENTAGE, SensorStateClass.MEASUREMENT, None),
     ("pressure", "Pressure", SensorDeviceClass.ATMOSPHERIC_PRESSURE, UnitOfPressure.PA, SensorStateClass.MEASUREMENT, None),
     ("lux", "Illuminance", SensorDeviceClass.ILLUMINANCE, LIGHT_LUX, SensorStateClass.MEASUREMENT, None),
-    ("co2_ppm", "CO₂", SensorDeviceClass.CO2, CONCENTRATION_PARTS_PER_MILLION, SensorStateClass.MEASUREMENT, None),
-    ("voc_ppm", "VOC", SensorDeviceClass.VOLATILE_ORGANIC_COMPOUNDS_PARTS, CONCENTRATION_PARTS_PER_MILLION, SensorStateClass.MEASUREMENT, None),
+    ("co2_ppm", "CO₂", SensorDeviceClass.CO2, UnitOfRatio.PARTS_PER_MILLION, SensorStateClass.MEASUREMENT, None),
+    ("voc_ppm", "VOC", SensorDeviceClass.VOLATILE_ORGANIC_COMPOUNDS_PARTS, UnitOfRatio.PARTS_PER_MILLION, SensorStateClass.MEASUREMENT, None),
     ("active_power", "Power", SensorDeviceClass.POWER, UnitOfPower.WATT, SensorStateClass.MEASUREMENT, None),
     ("power", "Power", SensorDeviceClass.POWER, UnitOfPower.WATT, SensorStateClass.MEASUREMENT, None),
     ("total_power", "Energy", SensorDeviceClass.ENERGY, UnitOfEnergy.KILO_WATT_HOUR, SensorStateClass.TOTAL_INCREASING, None),
@@ -44,7 +45,7 @@ SENSOR_TYPES: list[tuple] = [
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry,
                              async_add_entities: AddEntitiesCallback) -> None:
-    coordinator: CozifyHubCoordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinator: CozifyHubCoordinator = entry.runtime_data
     entities = []
     for device_id, device in coordinator.data["devices"].items():
         for key, name_suffix, dc, unit, sc, cat in SENSOR_TYPES:
@@ -62,7 +63,7 @@ class CozifyHubSensor(CozifyHubEntity, SensorEntity):
         super().__init__(coordinator, device_id)
         self._key = key
         self._attr_unique_id = f"{device_id}_{key}"
-        self._attr_name = f"{self._device.get('name', device_id)} {name_suffix}"
+        self._attr_name = name_suffix  # shown after the device name
         self._attr_device_class = device_class
         self._attr_native_unit_of_measurement = unit
         self._attr_state_class = state_class

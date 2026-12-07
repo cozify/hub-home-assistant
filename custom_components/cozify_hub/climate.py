@@ -1,107 +1,97 @@
-"""Climate platform for Cozify HUB."""
+"""Climate platform for Cozify HUB: thermostats (CONTROL_TEMPERATURE, STATE_THERMOSTAT)."""
 from __future__ import annotations
 
 from typing import Any
 
 from homeassistant.components.climate import (
-    ClimateEntity, ClimateEntityFeature, HVACMode, HVACAction,
-    PRESET_COMFORT, PRESET_ECO,
+    ClimateEntity, ClimateEntityFeature, HVACAction, HVACMode,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import UnitOfTemperature
+from homeassistant.const import ATTR_TEMPERATURE, UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN
 from .coordinator import CozifyHubCoordinator
 from .entity import CozifyHubEntity
 
-COZIFY_MODE_TO_HVAC = {0: HVACMode.OFF, 1: HVACMode.AUTO, 2: HVACMode.HEAT, 3: HVACMode.COOL}
-HVAC_TO_COZIFY = {v: k for k, v in COZIFY_MODE_TO_HVAC.items()}
-COZIFY_PRESET_MAP = {0: PRESET_COMFORT, 1: PRESET_ECO, 2: "fireplace"}
-PRESET_TO_COZIFY = {v: k for k, v in COZIFY_PRESET_MAP.items()}
+PARALLEL_UPDATES = 1
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry,
-                             async_add_entities: AddEntitiesCallback) -> None:
-    coordinator: CozifyHubCoordinator = hass.data[DOMAIN][entry.entry_id]
-    entities = []
-    for device_id, device in coordinator.data["devices"].items():
-        caps = device.get("capabilities", [])
-        if any(c in caps for c in ("THERMOSTAT", "HVAC", "CONTROL_TEMPERATURE", "AIRCON")):
-            entities.append(CozifyHubClimate(coordinator, device_id))
-    async_add_entities(entities)
+                            async_add_entities: AddEntitiesCallback) -> None:
+    coordinator: CozifyHubCoordinator = entry.runtime_data
+    async_add_entities(
+        CozifyHubClimate(coordinator, device_id)
+        for device_id, device in coordinator.data["devices"].items()
+        if device.get("state_type") == "STATE_THERMOSTAT"
+    )
 
 
 class CozifyHubClimate(CozifyHubEntity, ClimateEntity):
-    """Cozify HUB climate entity."""
+    """A thermostat. The hub has no modes or presets for thermostats: only the setpoint, and on/off
+    when the thermostat has ON_OFF."""
 
-    _attr_temperature_unit = UnitOfTemperature.CELSIUS
+    _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_target_temperature_step = 0.5
-    _attr_min_temp = 5.0
-    _attr_max_temp = 30.0
 
     def __init__(self, coordinator: CozifyHubCoordinator, device_id: str) -> None:
         super().__init__(coordinator, device_id)
         self._attr_unique_id = device_id
-        self._attr_name = self._device.get("name", device_id)
-        caps = self._device.get("capabilities", [])
+        self._attr_name = None  # the device name
+        self._switchable = "ON_OFF" in self._device.get("capabilities", [])
         features = ClimateEntityFeature.TARGET_TEMPERATURE
-        if "CONTROL_PRESET" in caps:
-            features |= ClimateEntityFeature.PRESET_MODE
-            self._attr_preset_modes = list(COZIFY_PRESET_MAP.values())
-        self._attr_supported_features = features
-        if "CONTROL_MODE" in caps or "AIRCON" in caps:
-            self._attr_hvac_modes = [HVACMode.OFF, HVACMode.AUTO, HVACMode.HEAT, HVACMode.COOL]
-        else:
+        if self._switchable:
+            features |= ClimateEntityFeature.TURN_ON | ClimateEntityFeature.TURN_OFF
             self._attr_hvac_modes = [HVACMode.OFF, HVACMode.HEAT]
+        else:
+            self._attr_hvac_modes = [HVACMode.HEAT]
+        self._attr_supported_features = features
 
     @property
-    def current_temperature(self) -> float | None:
+    def min_temp(self) -> float:
+        return self._device.get("min_heat_limit") or 5.0
+
+    @property
+    def max_temp(self) -> float:
+        return self._device.get("max_heat_limit") or 30.0
+
+    @property
+    def native_current_temperature(self) -> float | None:
         return self._device.get("temperature")
 
     @property
-    def target_temperature(self) -> float | None:
+    def native_target_temperature(self) -> float | None:
         return self._device.get("target_temperature")
 
     @property
     def hvac_mode(self) -> HVACMode:
-        mode = self._device.get("hvac_mode")
-        if mode is not None:
-            return COZIFY_MODE_TO_HVAC.get(mode, HVACMode.OFF)
-        return HVACMode.HEAT if self._device.get("is_on") else HVACMode.OFF
+        if self._switchable and self._device.get("is_on") is False:
+            return HVACMode.OFF
+        return HVACMode.HEAT
 
     @property
     def hvac_action(self) -> HVACAction | None:
+        if self.hvac_mode == HVACMode.OFF:
+            return HVACAction.OFF
         demand = self._device.get("heating_demand")
-        if demand is not None:
-            return HVACAction.HEATING if demand > 0 else HVACAction.IDLE
-        return None
-
-    @property
-    def preset_mode(self) -> str | None:
-        preset = self._device.get("hvac_preset")
-        return COZIFY_PRESET_MAP.get(preset) if preset is not None else None
+        if demand is None:
+            return None
+        return HVACAction.HEATING if demand > 0 else HVACAction.IDLE
 
     async def async_set_temperature(self, **kwargs: Any) -> None:
-        temp = kwargs.get("temperature")
-        if temp is not None:
-            await self.coordinator.api.set_target_temperature(self._device_id, temp)
-            await self.coordinator.async_request_refresh()
+        if (temp := kwargs.get(ATTR_TEMPERATURE)) is not None:
+            await self._send(self.coordinator.api.set_target_temperature(self._device_id, temp))
 
     async def async_set_hvac_mode(self, hvac_mode: HVACMode) -> None:
-        caps = self._device.get("capabilities", [])
-        if "CONTROL_MODE" in caps or "AIRCON" in caps:
-            await self.coordinator.api.set_climate_mode(self._device_id, HVAC_TO_COZIFY.get(hvac_mode, 0))
-        else:
-            if hvac_mode == HVACMode.HEAT:
-                await self.coordinator.api.turn_on(self._device_id)
-            else:
-                await self.coordinator.api.turn_off(self._device_id)
-        await self.coordinator.async_request_refresh()
+        if not self._switchable:
+            return
+        api = self.coordinator.api
+        await self._send(api.turn_off(self._device_id) if hvac_mode == HVACMode.OFF else api.turn_on(self._device_id))
 
-    async def async_set_preset_mode(self, preset_mode: str) -> None:
-        cozify_preset = PRESET_TO_COZIFY.get(preset_mode)
-        if cozify_preset is not None:
-            await self.coordinator.api.set_climate_preset(self._device_id, cozify_preset)
-            await self.coordinator.async_request_refresh()
+
+# Home Assistant 2026.12 renamed the temperature members to native_*; the old names stop working in 2027.11.
+# The older releases this integration supports know only the old names.
+if not hasattr(ClimateEntity, "native_target_temperature"):
+    CozifyHubClimate._attr_temperature_unit = UnitOfTemperature.CELSIUS
+    CozifyHubClimate.current_temperature = CozifyHubClimate.native_current_temperature
+    CozifyHubClimate.target_temperature = CozifyHubClimate.native_target_temperature

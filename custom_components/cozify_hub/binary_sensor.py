@@ -6,9 +6,10 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN
 from .coordinator import CozifyHubCoordinator
 from .entity import CozifyHubEntity
+
+PARALLEL_UPDATES = 0  # read from the coordinator
 
 BINARY_SENSOR_TYPES: list[tuple] = [
     ("motion", "Motion", BinarySensorDeviceClass.MOTION),
@@ -25,7 +26,7 @@ BINARY_SENSOR_TYPES: list[tuple] = [
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry,
                              async_add_entities: AddEntitiesCallback) -> None:
-    coordinator: CozifyHubCoordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinator: CozifyHubCoordinator = entry.runtime_data
     entities = []
     for device_id, device in coordinator.data["devices"].items():
         for key, name_suffix, dc in BINARY_SENSOR_TYPES:
@@ -41,7 +42,7 @@ class CozifyHubBinarySensor(CozifyHubEntity, BinarySensorEntity):
         super().__init__(coordinator, device_id)
         self._key = key
         self._attr_unique_id = f"{device_id}_{key}"
-        self._attr_name = f"{self._device.get('name', device_id)} {name_suffix}"
+        self._attr_name = name_suffix  # shown after the device name
         self._attr_device_class = device_class
 
     @property

@@ -7,9 +7,15 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .api import CozifyHubApi, CozifyHubApiError, CozifyHubAuthError
+from .api import (
+    CozifyHubApi,
+    CozifyHubApiError,
+    CozifyHubAuthError,
+    CozifyHubConnectionError,
+)
 from .const import (
     CONNECTION_MODE_LOCAL,
     DEFAULT_SCAN_INTERVAL_CLOUD,
@@ -17,7 +23,19 @@ from .const import (
     DOMAIN,
 )
 
+try:
+    from homeassistant.helpers.update_coordinator import UpdateFailedUnreachable
+except ImportError:  # Home Assistant before 2026.12: the coordinator logs a plain UpdateFailed once, as an error
+    UpdateFailedUnreachable = UpdateFailed
+
 _LOGGER = logging.getLogger(__name__)
+
+
+def _is_thermometer(state_type: str, capabilities: list[str]) -> bool:
+    """Whether the device's ``temperature`` is degrees Celsius rather than a light's colour temperature."""
+    if state_type == "STATE_LIGHT":
+        return False
+    return "TEMPERATURE" in capabilities or "COLOR_TEMP" not in capabilities
 
 
 class CozifyHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
@@ -36,93 +54,105 @@ class CozifyHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         interval = (DEFAULT_SCAN_INTERVAL_LOCAL
                     if connection_mode == CONNECTION_MODE_LOCAL
                     else DEFAULT_SCAN_INTERVAL_CLOUD)
-        super().__init__(hass, _LOGGER, name=f"{DOMAIN}_{hub_name}",
+        super().__init__(hass, _LOGGER, config_entry=entry, name=f"{DOMAIN}_{hub_name}",
                          update_interval=interval)
 
     async def _async_update_data(self) -> dict[str, Any]:
-        """Fetch all data from hub in parallel."""
+        """Fetch the devices, and rooms, scenes, groups and alarms alongside them.
+
+        Every failure is raised as UpdateFailed (UpdateFailedUnreachable when the hub does not answer),
+        so the coordinator logs once when the hub is lost and once when it is back, not on every poll.
+        """
         try:
-            devices, rooms, scenes, groups, alarms = await asyncio.gather(
-                self.api.get_devices(),
-                self.api.get_rooms(),
-                self.api.get_scenes(),
-                self.api.get_groups(),
-                self.api.get_alarms(),
-            )
-
-            room_names = {
-                rid: rdata.get("name", rid)
-                for rid, rdata in (rooms or {}).items()
-            }
-
-            normalized = {}
-            for device_id, device_data in (devices or {}).items():
-                normalized[device_id] = self._normalize(device_id, device_data, room_names)
-
-            return {
-                "devices": normalized,
-                "rooms": rooms or {},
-                "scenes": scenes or {},
-                "groups": groups or {},
-                "alarms": alarms or {},
-            }
-
+            devices = await self.api.get_devices()
         except CozifyHubAuthError as err:
-            from homeassistant.exceptions import ConfigEntryAuthFailed
-            raise ConfigEntryAuthFailed(f"Token expired: {err}") from err
+            raise ConfigEntryAuthFailed(str(err)) from err
+        except CozifyHubConnectionError as err:
+            raise UpdateFailedUnreachable(f"Cozify HUB not answering: {err}") from err
         except CozifyHubApiError as err:
-            raise UpdateFailed(f"Cozify HUB error: {err}") from err
+            raise UpdateFailed(f"Cozify HUB: {err}") from err
+        if not isinstance(devices, dict):
+            raise UpdateFailed(f"Cozify HUB: unexpected answer to the device list ({type(devices).__name__})")
+
+        # The rest only adds names and scenes: one that fails keeps its previous value.
+        previous = self.data or {}
+        results = await asyncio.gather(
+            self.api.get_rooms(), self.api.get_scenes(), self.api.get_groups(), self.api.get_alarms(),
+            return_exceptions=True,
+        )
+        extra = {}
+        for key, result in zip(("rooms", "scenes", "groups", "alarms"), results, strict=True):
+            if isinstance(result, CozifyHubAuthError):
+                raise ConfigEntryAuthFailed(str(result)) from result
+            if isinstance(result, BaseException) or not isinstance(result, dict):
+                _LOGGER.debug("Cozify HUB %s not updated: %r", key, result)
+                extra[key] = previous.get(key, {})
+            else:
+                extra[key] = result
+
+        room_names = {rid: rdata.get("name", rid) for rid, rdata in extra["rooms"].items()}
+        normalized = {
+            device_id: self._normalize(device_id, device_data, room_names)
+            for device_id, device_data in devices.items()
+        }
+        return {"devices": normalized, **extra}
 
     def _normalize(self, device_id: str, d: dict[str, Any],
                    room_names: dict[str, str]) -> dict[str, Any]:
-        """Normalize device data from hub API response."""
-        state = d.get("state", {})
+        """One device from GET /cc/1.14/devices, with its state read according to the state's type.
 
-        # Capabilities: list or dict with "values"
-        caps = d.get("capabilities", [])
+        Field names and units follow the hub firmware: the same key can mean different things in
+        different state types (``temperature`` is Kelvin in STATE_LIGHT, °C elsewhere; ``mode`` is a
+        ventilation mode in STATE_VENTILATION), so each value is taken only from the type it belongs to.
+        """
+        state = d.get("state") or {}
+        stype = state.get("type", "")
+        caps = d.get("capabilities") or []
         if isinstance(caps, dict):
             caps = caps.get("values", [])
 
-        # On/off state
-        is_on = state.get("isOn") or state.get("on", False)
-
-        # room field can be a list ["room_id"] or string "room_id"
         room_raw = d.get("room")
-        if isinstance(room_raw, list):
-            room_id = room_raw[0] if room_raw else None
-        else:
-            room_id = room_raw
-        room_name = room_names.get(room_id) if room_id else None
+        room_id = (room_raw[0] if room_raw else None) if isinstance(room_raw, list) else room_raw
 
+        def only(*types: str):
+            return (lambda key: state.get(key)) if stype in types else (lambda key: None)
+
+        light = only("STATE_LIGHT")
+        thermostat = only("STATE_THERMOSTAT")
+        ventilation = only("STATE_VENTILATION")
+        shutter = only("STATE_SHUTTER")
+        valve = only("STATE_VALVE")
         return {
             "id": device_id,
             "name": d.get("name", device_id),
             "type": d.get("type"),
+            "state_type": stype,
             "manufacturer": d.get("manufacturer"),
             "model": d.get("model"),
             "room_id": room_id,
-            "room_name": room_name,
+            "room_name": room_names.get(room_id) if room_id else None,
             "capabilities": caps,
             "reachable": state.get("reachable", True),
-            "last_seen": state.get("lastSeen"),
-            "is_on": is_on,
-            # Light
-            "brightness": state.get("brightness"),       # 0.0–1.0
-            "hue": state.get("hue"),                     # radians
-            "saturation": state.get("saturation"),       # 0.0–1.0
-            "color_mode": state.get("colorMode"),
-            "color_temperature": state.get("temperature"),  # Kelvin (lights)
-            # Sensors
-            "temperature": state.get("temperature"),     # °C (sensors)
+            "is_on": state.get("isOn"),
+            # light: brightness 0–1, hue in radians, saturation 0–1, temperature in Kelvin
+            "brightness": light("brightness"),
+            "hue": light("hue"),
+            "saturation": light("saturation"),
+            "color_mode": light("colorMode"),
+            "color_temperature": light("temperature"),
+            "min_color_temperature": light("minTemperature"),
+            "max_color_temperature": light("maxTemperature"),
+            # sensors (°C, %, Pa, lx, ppm, dBm). TEMPERATURE (°C) and COLOR_TEMP (K) share the state key
+            # "temperature" (capability-definitions), so a light's value is never a temperature reading.
+            "temperature": state.get("temperature") if _is_thermometer(stype, caps) else None,
             "humidity": state.get("humidity"),
             "pressure": state.get("pressure"),
             "lux": state.get("lux"),
             "co2_ppm": state.get("co2Ppm"),
             "voc_ppm": state.get("vocPpm"),
             "rssi": state.get("rssi"),
-            # Binary sensors
+            # binary sensors
             "motion": state.get("motion"),
-            "last_motion": state.get("lastMotion"),
             "open": state.get("open"),
             "alert": state.get("alert"),
             "moisture": state.get("moisture"),
@@ -130,34 +160,34 @@ class CozifyHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "low_temp": state.get("lowTemp"),
             "co_detected": state.get("coDetected"),
             "siren_on": state.get("sirenOn"),
-            # Power
+            # power (W) and energy (kWh)
             "power": state.get("power"),
             "active_power": state.get("activePower"),
             "total_power": state.get("totalPower"),
             "power_today": state.get("powerToday"),
-            # Battery
+            # battery
             "battery": state.get("battery"),
             "battery_v": state.get("batteryV"),
             "battery_low": state.get("batteryLow"),
-            # Climate
-            "target_temperature": state.get("targetTemperature"),
-            "heating_demand": state.get("heatingDemand"),
-            "hvac_mode": state.get("mode"),
-            "hvac_preset": state.get("preset"),
-            # Cover
-            "position": state.get("position"),           # 0.0–1.0
-            "lift_pct": state.get("liftPct"),            # 0–100
-            "tilt_pct": state.get("tiltPct"),            # 0–100
-            # Fan / VU
-            "fan_mode": state.get("fanMode"),
-            "ventilation_mode": state.get("mode"),
-            "fresh_temperature": state.get("freshTemperature"),
-            "supply_temperature": state.get("supplyTemperature"),
-            "extract_temperature": state.get("extractTemperature"),
-            "fn_fireplace": state.get("fn_fireplace"),
-            # Valve
-            "open_pct": state.get("openPct"),
-            # Water
+            # thermostat: targetTemp in °C, heatingDemand 0–1; the limits are on the device itself
+            "target_temperature": thermostat("targetTemp"),
+            "heating_demand": thermostat("heatingDemand"),
+            "min_heat_limit": d.get("minHeatLimit"),
+            "max_heat_limit": d.get("maxHeatLimit"),
+            # shutter: liftPct and tiltPct 0–100, lift 0 = open, 100 = closed
+            "lift_pct": shutter("liftPct"),
+            "tilt_pct": shutter("tiltPct"),
+            # ventilation: mode STOPPED 0, TRAVELING 1, AWAY 2, HOME 3, BOOST 4;
+            # fanMode OFF 0, MIN 1, LOW 2, NORMAL 3, HIGH 4, MAX 5, AUTO 6
+            "ventilation_mode": ventilation("mode"),
+            "fan_mode": ventilation("fanMode"),
+            "fn_fireplace": ventilation("fn_fireplace"),
+            "fresh_temperature": ventilation("freshTemperature"),
+            "supply_temperature": ventilation("supplyTemperature"),
+            "extract_temperature": ventilation("extractTemperature"),
+            # valve: openPct is a fraction 0–1
+            "open_fraction": valve("openPct") if stype == "STATE_VALVE" else None,
+            # water
             "flow": state.get("flow"),
             "flow_volume": state.get("volume"),
             "flow_temperature": state.get("flowTemp"),

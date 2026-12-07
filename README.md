@@ -1,7 +1,25 @@
-[![Current release](https://img.shields.io/github/v/release/cozify/hub-home-assistant?style=plastic&label=Current%20release&include_prereleases)](https://github.com/cozify/hub-home-assistant)
-[![Last Commit](https://img.shields.io/github/last-commit/cozify/hub-home-assistant?style=plastic)](https://github.com/cozify/hub-home-assistant/commits/main)
-[![License](https://img.shields.io/github/license/cozify/hub-home-assistant?style=plastic)](https://github.com/cozify/hub-home-assistant/blob/main/LICENSE)
-<br />
+<!-- ha-marketplace:exclude-start -->
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="custom_components/cozify_hub/brand/dark_logo@2x.png">
+    <img src="custom_components/cozify_hub/brand/logo@2x.png" alt="Cozify" width="280">
+  </picture>
+</p>
+
+<p align="center">
+  <a href="https://my.home-assistant.io/redirect/marketplace_repository/?owner=cozify&repository=hub-home-assistant&category=integration"><img src="https://my.home-assistant.io/badges/marketplace_repository.svg" alt="Open your Home Assistant instance and open this repository in the Marketplace."></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/cozify/hub-home-assistant/releases/latest"><img src="https://img.shields.io/github/v/release/cozify/hub-home-assistant?label=release" alt="Latest release"></a>
+  <a href="https://github.com/cozify/hub-home-assistant/releases"><img src="https://img.shields.io/github/v/release/cozify/hub-home-assistant?include_prereleases&label=pre-release" alt="Latest pre-release"></a>
+  <a href="https://github.com/cozify/hub-home-assistant/releases"><img src="https://img.shields.io/github/downloads/cozify/hub-home-assistant/total?label=downloads" alt="Downloads, all releases"></a>
+  <a href="https://github.com/cozify/hub-home-assistant/releases/latest"><img src="https://img.shields.io/github/downloads/cozify/hub-home-assistant/latest/total?label=downloads%40latest" alt="Downloads, latest release"></a>
+  <a href="https://github.com/cozify/hub-home-assistant/actions/workflows/validate.yml"><img src="https://github.com/cozify/hub-home-assistant/actions/workflows/validate.yml/badge.svg" alt="Validate"></a>
+  <a href="https://github.com/cozify/hub-home-assistant/actions/workflows/tests.yml"><img src="https://github.com/cozify/hub-home-assistant/actions/workflows/tests.yml/badge.svg" alt="Tests"></a>
+  <a href="https://github.com/cozify/hub-home-assistant/blob/main/LICENSE"><img src="https://img.shields.io/github/license/cozify/hub-home-assistant" alt="License"></a>
+</p>
+<!-- ha-marketplace:exclude-end -->
 
 > **Support.** Cozify supports this integration on a best-effort basis. It is a contribution to the ecosystem by Cozify and open to the community for further development. Problems can be reported as an issue on GitHub; pull requests are welcome.
 
@@ -38,19 +56,39 @@ Assistant.
 
 ## Configuration
 
-Settings → Devices & services → Add integration → **Cozify HUB**:
+Settings → Devices & services → Add integration → **Cozify HUB**. The setup asks for three things, one
+step at a time:
 
-1. Enter the e-mail address of your Cozify account.
-2. Enter the one-time code sent to that address.
-3. Enter the local IP address of your hub (for example `192.0.2.75`).
+- **E-mail address**: the address you sign in to the Cozify app with. The Cozify cloud mails a sign-in
+  code to it.
+- **Sign-in code**: the one-time code in that e-mail. It is single-use and expires quickly; if it has
+  expired, start again to get a new one.
+- **The HUB's IP address (e.g. 192.0.2.75)**: the hub's address on your local network. Find it in your
+  router's list of connected devices or in the Cozify app. The hub must be on the Cozify account you
+  signed in with. Give it a fixed address (a DHCP reservation in the router) so it does not change; if
+  it does change, add the hub again with the new address and the existing hub takes it.
 
 The integration gets the hub's key through the Cozify cloud and then talks to the hub directly on the
 local network.
 
+## Removing
+
+Settings → Devices & services → **Cozify HUB** → ⋮ → **Delete**. Then remove the integration from the
+Marketplace (Settings → Marketplace → Cozify HUB → ⋮ → **Remove**) and restart Home Assistant. Nothing
+is changed on the hub or in your Cozify account.
+
 ## How it works
 
 - Sign-in: e-mail and one-time code → a Cozify cloud token → the hub's own key.
-- The hub is polled over its local API, `http://<hub-ip>:8893/cc/1.14/`, on the local network.
+- The hub is polled over its local API, `http://<hub-ip>:8893/cc/<api version>/`, on the local network, every
+  10 seconds. A change made from Home Assistant is read back right away.
+- The hub's firmware version picks the API version (`1.14.12.20` → `1.14`) and the Cozify cloud the hub uses
+  (`api.cozify.fi` before 1.14.15, `cloudapi.cozify.io` from 1.14.15). When the hub is updated, the integration
+  notices, reads the new version and carries on.
+- If the hub refuses the key, Home Assistant asks you to sign in again (Settings → Devices & services).
+- If the hub stops answering, its entities become unavailable. The log says so once, and once more when
+  the hub is back, not on every poll. A device the hub reports unreachable is unavailable on its own.
+- A command the hub does not take fails the action with an error, so automations and scripts see it.
 
 ## Troubleshooting
 
@@ -66,7 +104,7 @@ local network.
 
 ## Changes
 
-See [CHANGELOG.md](CHANGELOG.md).
+See the [releases](https://github.com/cozify/hub-home-assistant/releases).
 
 ## Development, versions and releases
 
@@ -84,12 +122,11 @@ release is made from.
 **Versions** follow semantic versioning: `X.Y.Z`, where Z is a fix, Y adds features, and X means users
 must do something when they update. Release candidates are `X.Y.Z-rcN`. Tags have no `v` prefix.
 
-**Releases.** For a release, a `release/X.Y.Z` branch is made from `main` and a release candidate is
-published from it as a GitHub pre-release; only users who turn on the Pre-release switch in the
-Marketplace are offered it. Fixes found in testing go into that branch. When the candidate has been
-tested on a real Cozify HUB and a maintainer has approved the release, the branch is merged into `main`
-and `X.Y.Z` is published as a regular GitHub release. The Marketplace offers it to everyone within
-about 10 hours.
+**Releases** are made from `main`, release candidates included. A release candidate is published as a
+GitHub pre-release; only users who turn on the Pre-release switch in the Marketplace are offered it.
+Fixes found in testing go to `main` and into the next candidate. When a candidate has been tested on a
+real Cozify HUB and a maintainer has approved the release, `X.Y.Z` is published from `main` as a regular
+GitHub release. The Marketplace offers it to everyone within about 10 hours.
 
 **Supported Home Assistant versions:** the two latest releases are supported, and the integration
 works back to the version in `hacs.json`.
