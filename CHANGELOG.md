@@ -16,6 +16,6 @@ The Cozify HUB integration rewritten on the Cozify API, with all common device t
 
 </details>
 
-## 0.0.4
+## 0.0.4 – 2026-03-29
 
 - First release, cloud connection only.
