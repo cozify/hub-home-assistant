@@ -21,6 +21,7 @@ from unittest.mock import AsyncMock, patch  # noqa: E402
 HUB_ID = "00000000-0000-0000-0000-000000000001"
 HUB_IP = "192.0.2.75"
 EMAIL = "user@example.com"
+HUB_VERSION = "1.14.12.20"
 
 # Placeholder devices in the hub API's shape (GET /cc/1.14/devices), no real installation.
 DEVICES = {
@@ -106,7 +107,7 @@ def cloud():
         verify_otp=AsyncMock(return_value="cloud-token"),
         get_hub_keys=AsyncMock(return_value={HUB_ID: "hub-key"}),
         get_hub_info_local=AsyncMock(return_value={"reachable": True, "online": True, "hubId": HUB_ID,
-                                                   "name": "Cozify HUB"}),
+                                                   "name": "Cozify HUB", "version": HUB_VERSION}),
     )
     with patch.multiple("custom_components.cozify_hub.api.CozifyHubAuth", **mocks):
         yield mocks

@@ -62,8 +62,11 @@ is changed on the hub or in your Cozify account.
 ## How it works
 
 - Sign-in: e-mail and one-time code → a Cozify cloud token → the hub's own key.
-- The hub is polled over its local API, `http://<hub-ip>:8893/cc/1.14/`, on the local network, every
+- The hub is polled over its local API, `http://<hub-ip>:8893/cc/<api version>/`, on the local network, every
   10 seconds. A change made from Home Assistant is read back right away.
+- The hub's firmware version picks the API version (`1.14.12.20` → `1.14`) and the Cozify cloud the hub uses
+  (`api.cozify.fi` before 1.14.15, `cloudapi.cozify.io` from 1.14.15). When the hub is updated, the integration
+  notices, reads the new version and carries on.
 - If the hub refuses the key, Home Assistant asks you to sign in again (Settings → Devices & services).
 - If the hub stops answering, its entities become unavailable. The log says so once, and once more when
   the hub is back, not on every poll. A device the hub reports unreachable is unavailable on its own.

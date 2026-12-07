@@ -145,3 +145,17 @@ async def test_entities_no_longer_made_are_removed(hass, hub_api):
     assert ent_reg.async_get(kept.entity_id) is not None
     assert ent_reg.async_get(disabled.entity_id) is not None
     assert ent_reg.async_get_entity_id("light", DOMAIN, "dev-ct") is not None
+
+
+async def test_updated_hub_firmware_is_followed_and_remembered(hass, aioclient_mock):
+    """The hub answers 410 to the old API version: the client reads the new version, uses its prefix, and the
+    entry keeps the version for the next start."""
+    from .conftest import HUB_IP, HubHttp
+
+    aioclient_mock.get(f"http://{HUB_IP}:8893/cc/1.14/devices", status=410)
+    aioclient_mock.get(f"http://{HUB_IP}:8893/hub", json={"hubId": HUB_ID, "version": "1.15.0.1"})
+    HubHttp(aioclient_mock, base=f"http://{HUB_IP}:8893/cc/1.15")
+    entry = MockConfigEntry(domain=DOMAIN, version=2, unique_id=HUB_ID, data=entry_data(hub_version="1.14.16.2"))
+    await _setup(hass, entry)
+    assert entry.state is ConfigEntryState.LOADED
+    assert entry.data["hub_version"] == "1.15.0.1"

@@ -18,6 +18,7 @@ from .const import (
     CONF_HUB_NAME,
     CONF_HUB_PORT,
     CONF_HUB_TOKEN,
+    CONF_HUB_VERSION,
     CONNECTION_MODE_CLOUD,
     CONNECTION_MODE_LOCAL,
     DOMAIN,
@@ -52,6 +53,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: CozifyHubConfigEntry) ->
         hub_host=entry.data.get(CONF_HUB_HOST) if connection_mode == CONNECTION_MODE_LOCAL else None,
         cloud_token=entry.data.get(CONF_CLOUD_TOKEN) if connection_mode == CONNECTION_MODE_CLOUD else None,
         api_environment=entry.data.get(CONF_API_ENVIRONMENT, API_ENVIRONMENT_PRODUCTION),
+        hub_version=entry.data.get(CONF_HUB_VERSION),
     )
     coordinator = CozifyHubCoordinator(
         hass, api,
@@ -60,6 +62,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: CozifyHubConfigEntry) ->
         entry=entry,
     )
     await coordinator.async_config_entry_first_refresh()
+    if api.hub_version and api.hub_version != entry.data.get(CONF_HUB_VERSION):
+        # the hub was updated (it answered 410 to the old API version): remember the version it reported
+        hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_HUB_VERSION: api.hub_version})
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     _remove_entities_no_longer_made(hass, entry, coordinator)

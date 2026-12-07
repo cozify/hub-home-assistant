@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.2.0-rc2 – 2026-12-07
+
+The integration now follows the hub's firmware version: it uses the hub API version and the Cozify cloud that the hub's firmware uses, and keeps working when the hub is updated.
+
+**Do I need to do anything?** No. Update and restart Home Assistant.
+
+<details>
+<summary>Technical details</summary>
+
+- The hub's version, read from its local `/hub` during setup, gives the API prefix (`/cc/1.14/` for 1.14.x) and the cloud: `api.cozify.fi` before 1.14.15, `cloudapi.cozify.io` from 1.14.15. The account and the sign-in are the same on both, so signing in tries one and then the other.
+- When the hub answers `410 Gone` after a firmware update, the integration reads the version again, retries with the new prefix and stores the version.
+- The `cloud2.cozify.fi` fallback is gone: it is the hub's own address, not one for clients.
+
+</details>
+
 ## 0.2.0-rc1 – 2026-12-07
 
 Cozify now maintains the integration, and this release brings it to the Silver level of the Home Assistant integration quality scale. Commands now reach the hub in the format its firmware expects, so thermostats, blinds, ventilation units and valves work as they should. Names no longer repeat the device name, and the hub can be signed in again from Home Assistant when its key changes.

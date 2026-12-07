@@ -20,6 +20,7 @@ from .const import (
     CONF_HUB_ID,
     CONF_HUB_NAME,
     CONF_HUB_TOKEN,
+    CONF_HUB_VERSION,
     CONNECTION_MODE_LOCAL,
     DOMAIN,
 )
@@ -32,7 +33,8 @@ class CozifyHubConfigFlow(ConfigFlow, domain=DOMAIN):
 
     1. E-mail of the Cozify account; the cloud mails a one-time code.
     2. The code; the cloud returns the account's hub keys.
-    3. The hub's local IP address; the hub tells its id, which picks its key.
+    3. The hub's local IP address; the hub tells its id, which picks its key, and its firmware version, which picks
+       the hub API version and the cloud the hub uses. The account and the sign-in are the same in either cloud.
 
     Re-authentication runs steps 1–2 again and replaces the keys of the existing entry.
     """
@@ -118,8 +120,11 @@ class CozifyHubConfigFlow(ConfigFlow, domain=DOMAIN):
             elif hub_id not in self._hub_keys:
                 errors["base"] = "hub_not_on_account"
             else:
+                version = info.get("version")
                 await self.async_set_unique_id(hub_id)
-                self._abort_if_unique_id_configured(updates={CONF_HUB_HOST: hub_ip})
+                self._abort_if_unique_id_configured(
+                    updates={CONF_HUB_HOST: hub_ip, **({CONF_HUB_VERSION: version} if version else {})}
+                )
                 name = info.get("name") or "Cozify HUB"
                 return self.async_create_entry(
                     title=name,
@@ -132,6 +137,7 @@ class CozifyHubConfigFlow(ConfigFlow, domain=DOMAIN):
                         CONF_HUB_TOKEN: self._hub_keys[hub_id],
                         CONF_HUB_NAME: name,
                         CONF_HUB_HOST: hub_ip,
+                        CONF_HUB_VERSION: version,
                     },
                 )
 

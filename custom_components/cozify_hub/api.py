@@ -9,18 +9,50 @@ from urllib.parse import urlencode
 import aiohttp
 
 from .const import (
-    API_URLS,
-    API_URLS_FALLBACK,
+    API_ENVIRONMENT_DEVELOPMENT,
     API_ENVIRONMENT_PRODUCTION,
-    COZIFY_API_VERSION,
+    CLOUD_URL,
+    CLOUD_URL_DEVELOPMENT,
+    CLOUD_URL_LEGACY,
+    CLOUD_URL_SINCE,
     COZIFY_LOCAL_API_PORT,
     CONNECTION_MODE_LOCAL,
+    DEFAULT_API_VERSION,
 )
 
 _LOGGER = logging.getLogger(__name__)
 
 TIMEOUT = aiohttp.ClientTimeout(total=15)
 LOCAL_INFO_TIMEOUT = aiohttp.ClientTimeout(total=5)
+
+
+def _version_parts(version: str | None) -> tuple[int, ...] | None:
+    """``"1.14.12.20"`` → ``(1, 14, 12, 20)``; None when it is not a version."""
+    try:
+        parts = tuple(int(part) for part in str(version).strip().split("."))
+    except ValueError:
+        return None
+    return parts if len(parts) >= 2 else None
+
+
+def api_version(hub_version: str | None) -> str:
+    """The hub API prefix for a firmware version: its first two components (``1.14.12.20`` → ``1.14``)."""
+    parts = _version_parts(hub_version)
+    return f"{parts[0]}.{parts[1]}" if parts else DEFAULT_API_VERSION
+
+
+def cloud_urls(hub_version: str | None = None, api_environment: str = API_ENVIRONMENT_PRODUCTION) -> list[str]:
+    """The cloud addresses to try for a hub, the one its firmware uses first.
+
+    Before 1.14.15 a hub talks to api.cozify.fi, from 1.14.15 to cloudapi.cozify.io. With no known version the newer
+    address comes first. The account and the sign-in are the same on both.
+    """
+    if api_environment == API_ENVIRONMENT_DEVELOPMENT:
+        return [CLOUD_URL_DEVELOPMENT]
+    parts = _version_parts(hub_version)
+    if parts is not None and parts < CLOUD_URL_SINCE:
+        return [CLOUD_URL_LEGACY, CLOUD_URL]
+    return [CLOUD_URL, CLOUD_URL_LEGACY]
 
 
 class CozifyHubApiError(Exception):
@@ -35,6 +67,10 @@ class CozifyHubConnectionError(CozifyHubApiError):
     """Connection error."""
 
 
+class _ApiVersionGone(Exception):
+    """The hub answered 410: its firmware no longer serves the API prefix used."""
+
+
 class CozifyHubApi:
     """Cozify HUB API client supporting local and cloud connection modes."""
 
@@ -46,13 +82,22 @@ class CozifyHubApi:
         cloud_token: str | None = None,
         hub_host: str | None = None,
         api_environment: str = API_ENVIRONMENT_PRODUCTION,
+        hub_version: str | None = None,
     ) -> None:
         self._session = session
         self._hub_token = hub_token
         self._connection_mode = connection_mode
         self._cloud_token = cloud_token
         self._hub_host = hub_host
-        self._cloud_base_url = API_URLS.get(api_environment, API_URLS[API_ENVIRONMENT_PRODUCTION])
+        self._api_environment = api_environment
+        self.hub_version = hub_version
+        self._cloud_base_url = cloud_urls(hub_version, api_environment)[0]
+        self._api_version = api_version(hub_version)
+
+    def _set_hub_version(self, hub_version: str | None) -> None:
+        self.hub_version = hub_version
+        self._api_version = api_version(hub_version)
+        self._cloud_base_url = cloud_urls(hub_version, self._api_environment)[0]
 
     @property
     def _headers(self) -> dict[str, str]:
@@ -66,10 +111,48 @@ class CozifyHubApi:
 
     def _build_url(self, endpoint: str) -> str:
         if self._connection_mode == CONNECTION_MODE_LOCAL:
-            return f"http://{self._hub_host}:{COZIFY_LOCAL_API_PORT}/cc/{COZIFY_API_VERSION}/{endpoint}"
-        return f"{self._cloud_base_url}/hub/remote/cc/{COZIFY_API_VERSION}/{endpoint}"
+            return f"http://{self._hub_host}:{COZIFY_LOCAL_API_PORT}/cc/{self._api_version}/{endpoint}"
+        return f"{self._cloud_base_url}/hub/remote/cc/{self._api_version}/{endpoint}"
+
+    async def get_hub_info(self) -> dict[str, Any]:
+        """The hub's own description (id, name, version): local ``/hub`` needs no key, the relay needs both."""
+        if self._connection_mode == CONNECTION_MODE_LOCAL:
+            url = f"http://{self._hub_host}:{COZIFY_LOCAL_API_PORT}/hub"
+            kwargs: dict = {}
+        else:
+            url = f"{self._cloud_base_url}/hub/remote/hub"
+            kwargs = {"headers": self._headers, "ssl": True}
+        try:
+            async with asyncio.timeout(15):
+                async with self._session.get(url, **kwargs) as resp:
+                    resp.raise_for_status()
+                    return await resp.json(content_type=None)
+        except TimeoutError as err:
+            raise CozifyHubConnectionError("Timeout reading the hub's description") from err
+        except aiohttp.ClientError as err:
+            raise CozifyHubConnectionError(f"Reading the hub's description: {type(err).__name__}") from err
+
+    async def refresh_version(self) -> str | None:
+        """Read the hub's firmware version again and use the API prefix and cloud it implies."""
+        info = await self.get_hub_info()
+        version = info.get("version") if isinstance(info, dict) else None
+        if version and version != self.hub_version:
+            _LOGGER.info("Cozify HUB firmware %s → %s: hub API %s", self.hub_version, version, api_version(version))
+            self._set_hub_version(version)
+        return self.hub_version
 
     async def _request(self, method: str, endpoint: str, data: Any = None) -> Any:
+        try:
+            return await self._request_once(method, endpoint, data)
+        except _ApiVersionGone:
+            # The hub was updated and no longer serves this prefix: read its version and try once more.
+            await self.refresh_version()
+            try:
+                return await self._request_once(method, endpoint, data)
+            except _ApiVersionGone as err:
+                raise CozifyHubConnectionError(f"The hub does not serve API {self._api_version} (410)") from err
+
+    async def _request_once(self, method: str, endpoint: str, data: Any = None) -> Any:
         url = self._build_url(endpoint)
         # Local mode uses HTTP — no SSL needed. Cloud uses HTTPS with SSL.
         kwargs: dict = {"headers": self._headers, "json": data}
@@ -83,6 +166,8 @@ class CozifyHubApi:
                         raise CozifyHubAuthError(f"The hub refused the key ({resp.status})")
                     if resp.status == 408:
                         raise CozifyHubConnectionError("Hub not connected to cloud (408)")
+                    if resp.status == 410:
+                        raise _ApiVersionGone
                     resp.raise_for_status()
                     text = await resp.text()
                     if not text:
@@ -194,15 +279,14 @@ class CozifyHubAuth:
     """Sign in to the Cozify cloud and get the hubs' keys."""
 
     def __init__(self, session: aiohttp.ClientSession,
-                 api_environment: str = API_ENVIRONMENT_PRODUCTION) -> None:
+                 api_environment: str = API_ENVIRONMENT_PRODUCTION, hub_version: str | None = None) -> None:
         self._session = session
-        self._base_url = API_URLS.get(api_environment, API_URLS[API_ENVIRONMENT_PRODUCTION])
-        self._fallback_url = API_URLS_FALLBACK.get(api_environment)
+        self._urls = cloud_urls(hub_version, api_environment)
 
     async def _call(self, method: str, path: str, *, data: str | None = None,
                     headers: dict | None = None, as_json: bool = False) -> Any:
-        """Call the cloud, trying the fallback address if the main one refuses the path."""
-        urls = [self._base_url] + ([self._fallback_url] if self._fallback_url else [])
+        """Call the cloud, trying the other address if the first refuses the path; the one that answers stays first."""
+        urls = list(self._urls)
         status = 0
         try:
             for base in urls:
@@ -214,6 +298,7 @@ class CozifyHubAuth:
                     if status in (400, 401, 403):
                         raise CozifyHubAuthError(f"The Cozify cloud refused the request ({status})")
                     resp.raise_for_status()
+                    self._urls = [base] + [url for url in urls if url != base]
                     return await resp.json(content_type=None) if as_json else await resp.text()
         except TimeoutError as err:
             raise CozifyHubConnectionError("Timeout calling the Cozify cloud") from err

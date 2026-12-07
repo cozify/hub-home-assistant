@@ -6,7 +6,7 @@ from homeassistant.data_entry_flow import FlowResultType
 from custom_components.cozify_hub.api import CozifyHubAuthError, CozifyHubConnectionError
 
 from .common import MockConfigEntry
-from .conftest import EMAIL, HUB_ID, HUB_IP, entry_data
+from .conftest import EMAIL, HUB_ID, HUB_IP, HUB_VERSION, entry_data
 
 DOMAIN = "cozify_hub"
 
@@ -26,7 +26,7 @@ async def test_full_flow_creates_the_entry(hass, cloud, hub_api):
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "Cozify HUB"
     assert result["result"].unique_id == HUB_ID
-    assert result["data"] == entry_data()
+    assert result["data"] == entry_data(hub_version=HUB_VERSION)
     cloud["request_otp"].assert_awaited_once_with(EMAIL)
 
 
@@ -74,7 +74,7 @@ async def test_same_hub_again_aborts_and_keeps_the_new_address(hass, cloud, hub_
     result = await _to_hub_ip(hass)
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"hub_ip": HUB_IP})
     assert result["type"] is FlowResultType.ABORT and result["reason"] == "already_configured"
-    assert entry.data["hub_host"] == HUB_IP
+    assert entry.data["hub_host"] == HUB_IP and entry.data["hub_version"] == HUB_VERSION
 
 
 async def test_reauth_replaces_the_keys(hass, cloud, hub_api):

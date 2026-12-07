@@ -9,5 +9,5 @@
   "documentation": "https://github.com/cozify/hub-home-assistant",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/cozify/hub-home-assistant/issues",
-  "version": "0.2.0-rc1"
+  "version": "0.2.0-rc2"
 }

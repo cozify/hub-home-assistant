@@ -8,12 +8,14 @@ from custom_components.cozify_hub.api import (
     CozifyHubAuth,
     CozifyHubAuthError,
     CozifyHubConnectionError,
+    api_version,
+    cloud_urls,
 )
 
 from .conftest import HUB_IP, HUB_URL
 
 CLOUD = "https://cloudapi.cozify.io/ui/0.2"
-CLOUD_FALLBACK = "https://cloud2.cozify.fi/ui/0.2"
+CLOUD_LEGACY = "https://api.cozify.fi/ui/0.2"
 TEST_CLOUD = "https://testapi.cozify.fi/ui/0.2"
 
 
@@ -137,7 +139,7 @@ async def test_sign_in(session, aioclient_mock):
 @pytest.mark.parametrize("status", [401, 403, 404])
 async def test_the_fallback_address_is_tried_when_the_main_one_refuses(session, aioclient_mock, status):
     aioclient_mock.get(f"{CLOUD}/user/hubkeys", status=status)
-    aioclient_mock.get(f"{CLOUD_FALLBACK}/user/hubkeys", json={"hub-1": "key-1"})
+    aioclient_mock.get(f"{CLOUD_LEGACY}/user/hubkeys", json={"hub-1": "key-1"})
     assert await CozifyHubAuth(session).get_hub_keys("t") == {"hub-1": "key-1"}
 
 
@@ -158,7 +160,7 @@ async def test_cloud_failures(session, aioclient_mock, answer, error):
 
 async def test_cloud_main_address_refuses_and_fallback_fails(session, aioclient_mock):
     aioclient_mock.post(f"{CLOUD}/user/requestlogin", status=404)
-    aioclient_mock.post(f"{CLOUD_FALLBACK}/user/requestlogin", status=401)
+    aioclient_mock.post(f"{CLOUD_LEGACY}/user/requestlogin", status=401)
     with pytest.raises(CozifyHubAuthError):
         await CozifyHubAuth(session).request_otp("user@example.com")
 
@@ -180,3 +182,82 @@ async def test_local_hub_info(session, aioclient_mock):
 async def test_local_hub_info_failures(session, aioclient_mock, answer, expected):
     aioclient_mock.get(f"http://{HUB_IP}:8893/hub", **answer)
     assert await CozifyHubAuth(session).get_hub_info_local(HUB_IP) == expected
+
+
+# ── firmware version: hub API prefix and cloud ──
+
+@pytest.mark.parametrize(("version", "prefix", "first"), [
+    ("1.14.9.3", "1.14", CLOUD_LEGACY),
+    ("1.14.12.20", "1.14", CLOUD_LEGACY),
+    ("1.14.15.0", "1.14", CLOUD),
+    ("1.15.1", "1.15", CLOUD),
+    ("2.0", "2.0", CLOUD),
+    (None, "1.14", CLOUD),
+    ("garbage", "1.14", CLOUD),
+    ("7", "1.14", CLOUD),
+])
+def test_version_picks_the_api_prefix_and_the_cloud(version, prefix, first):
+    assert api_version(version) == prefix
+    urls = cloud_urls(version)
+    assert urls[0] == first and set(urls) == {CLOUD, CLOUD_LEGACY}
+    assert cloud_urls(version, "development") == [TEST_CLOUD]
+
+
+async def test_local_requests_use_the_prefix_of_the_hub_version(session, aioclient_mock):
+    aioclient_mock.get(f"http://{HUB_IP}:8893/cc/1.15/devices", json={"d": {}})
+    api = CozifyHubApi(session, hub_token="k", hub_host=HUB_IP, hub_version="1.15.2.1")
+    assert await api.get_devices() == {"d": {}}
+
+
+async def test_cloud_relay_of_an_older_hub_goes_to_its_cloud(session, aioclient_mock):
+    aioclient_mock.get(f"{CLOUD_LEGACY}/hub/remote/cc/1.14/rooms", json={"r": {}})
+    api = CozifyHubApi(session, hub_token="k", connection_mode="cloud", cloud_token="t", hub_version="1.14.12.20")
+    assert await api.get_rooms() == {"r": {}}
+
+
+async def test_gone_rereads_the_version_and_retries(session, aioclient_mock):
+    aioclient_mock.get(f"{HUB_URL}/devices", status=410)
+    aioclient_mock.get(f"http://{HUB_IP}:8893/hub", json={"hubId": "h", "version": "1.15.0.4"})
+    aioclient_mock.get(f"http://{HUB_IP}:8893/cc/1.15/devices", json={"d": {}})
+    api = local(session)
+    assert await api.get_devices() == {"d": {}}
+    assert api.hub_version == "1.15.0.4"
+
+
+async def test_gone_again_is_a_connection_error(session, aioclient_mock):
+    aioclient_mock.get(f"{HUB_URL}/devices", status=410)
+    aioclient_mock.get(f"http://{HUB_IP}:8893/hub", json={"hubId": "h", "version": "1.14.16.0"})
+    with pytest.raises(CozifyHubConnectionError, match="410"):
+        await local(session).get_devices()
+
+
+@pytest.mark.parametrize("answer", [{"status": 500}, {"exc": aiohttp.ClientError()}, {"exc": TimeoutError()}])
+async def test_gone_and_the_description_unreadable(session, aioclient_mock, answer):
+    aioclient_mock.get(f"{HUB_URL}/devices", status=410)
+    aioclient_mock.get(f"http://{HUB_IP}:8893/hub", **answer)
+    with pytest.raises(CozifyHubConnectionError):
+        await local(session).get_devices()
+
+
+async def test_hub_description_through_the_relay(session, aioclient_mock):
+    aioclient_mock.get(f"{CLOUD}/hub/remote/hub", json={"hubId": "h", "version": "1.14.15.2"})
+    api = CozifyHubApi(session, hub_token="hub-key", connection_mode="cloud", cloud_token="cloud-token")
+    assert await api.refresh_version() == "1.14.15.2"
+    headers = aioclient_mock.mock_calls[0][3]
+    assert (headers["Authorization"], headers["X-Hub-Key"]) == ("cloud-token", "hub-key")
+
+
+async def test_sign_in_stays_on_the_cloud_that_answered(session, aioclient_mock):
+    aioclient_mock.post(f"{CLOUD}/user/requestlogin", status=404)
+    aioclient_mock.post(f"{CLOUD_LEGACY}/user/requestlogin", text="")
+    aioclient_mock.post(f"{CLOUD_LEGACY}/user/emaillogin", text="tok")
+    auth = CozifyHubAuth(session)
+    await auth.request_otp("user@example.com")
+    assert await auth.verify_otp("user@example.com", "123") == "tok"
+    assert [str(call[1]).split("/ui/")[0] for call in aioclient_mock.mock_calls] == [
+        "https://cloudapi.cozify.io", "https://api.cozify.fi", "https://api.cozify.fi"]
+
+
+async def test_sign_in_for_an_older_hub_starts_on_its_cloud(session, aioclient_mock):
+    aioclient_mock.get(f"{CLOUD_LEGACY}/user/hubkeys", json={"h": "k"})
+    assert await CozifyHubAuth(session, hub_version="1.14.9.1").get_hub_keys("t") == {"h": "k"}
