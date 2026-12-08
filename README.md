@@ -25,7 +25,9 @@
 
 Custom integration for Home Assistant for the **Cozify HUB** product family (ION, ZEN, DIN). It brings
 the devices connected to the hub into Home Assistant. For the Cozify HAN meter reader, use the separate
-[Cozify HAN integration](https://github.com/cozify/han-home-assistant).
+[Cozify HAN integration](https://github.com/cozify/han-home-assistant). A HAN reader that the hub also reads
+is shown once: when the Cozify HAN integration has it (matched by serial number), the hub adds only its
+status entities to that device, hidden, and leaves the measurements to the HAN integration.
 
 The Cozify HUB is available at <https://www.cozify.fi/products/cozify-ion>.
 
@@ -41,7 +43,7 @@ If you find this integration useful, we would be grateful if you could add a sta
 |---|---|
 | `light` | Dimmable lights, colour temperature, RGB/HS colour |
 | `switch` | Smart plugs, relays |
-| `sensor` | Temperature, humidity, pressure, lux, CO₂, VOC, power, energy, water flow, battery, signal |
+| `sensor` | Temperature, humidity, pressure, lux, CO₂, VOC, power, energy, power, current and voltage per phase (L1–L3), water flow, battery, signal |
 | `binary_sensor` | Motion, door/contact, smoke, moisture, CO, twilight, siren |
 | `climate` | Thermostats with target temperature, HVAC modes, presets |
 | `cover` | Blinds with position and tilt |

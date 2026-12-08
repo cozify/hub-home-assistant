@@ -29,6 +29,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry,
     coordinator: CozifyHubCoordinator = entry.runtime_data
     entities = []
     for device_id, device in coordinator.data["devices"].items():
+        if device_id in coordinator.han_links:
+            continue  # the Cozify HAN integration shows this reader
         for key, name_suffix, dc in BINARY_SENSOR_TYPES:
             if device.get(key) is not None:
                 entities.append(CozifyHubBinarySensor(coordinator, device_id, key, name_suffix, dc))

@@ -8,7 +8,8 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
     PERCENTAGE, LIGHT_LUX, UnitOfRatio,
     SIGNAL_STRENGTH_DECIBELS_MILLIWATT, EntityCategory,
-    UnitOfEnergy, UnitOfPower, UnitOfPressure, UnitOfTemperature, UnitOfVolume,
+    UnitOfElectricCurrent, UnitOfElectricPotential, UnitOfEnergy, UnitOfPower, UnitOfPressure, UnitOfTemperature,
+    UnitOfVolume,
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -28,6 +29,12 @@ SENSOR_TYPES: list[tuple] = [
     ("voc_ppm", "VOC", SensorDeviceClass.VOLATILE_ORGANIC_COMPOUNDS_PARTS, UnitOfRatio.PARTS_PER_MILLION, SensorStateClass.MEASUREMENT, None),
     ("active_power", "Power", SensorDeviceClass.POWER, UnitOfPower.WATT, SensorStateClass.MEASUREMENT, None),
     ("power", "Power", SensorDeviceClass.POWER, UnitOfPower.WATT, SensorStateClass.MEASUREMENT, None),
+    *[(f"phase_power_{i}", f"Power L{i}", SensorDeviceClass.POWER, UnitOfPower.WATT, SensorStateClass.MEASUREMENT, None)
+      for i in (1, 2, 3)],
+    *[(f"phase_current_{i}", f"Current L{i}", SensorDeviceClass.CURRENT, UnitOfElectricCurrent.AMPERE,
+       SensorStateClass.MEASUREMENT, None) for i in (1, 2, 3)],
+    *[(f"phase_voltage_{i}", f"Voltage L{i}", SensorDeviceClass.VOLTAGE, UnitOfElectricPotential.VOLT,
+       SensorStateClass.MEASUREMENT, None) for i in (1, 2, 3)],
     ("total_power", "Energy", SensorDeviceClass.ENERGY, UnitOfEnergy.KILO_WATT_HOUR, SensorStateClass.TOTAL_INCREASING, None),
     ("power_today", "Energy Today", SensorDeviceClass.ENERGY, UnitOfEnergy.KILO_WATT_HOUR, SensorStateClass.TOTAL_INCREASING, None),
     ("battery", "Battery", SensorDeviceClass.BATTERY, PERCENTAGE, SensorStateClass.MEASUREMENT, EntityCategory.DIAGNOSTIC),
@@ -48,8 +55,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry,
     coordinator: CozifyHubCoordinator = entry.runtime_data
     entities = []
     for device_id, device in coordinator.data["devices"].items():
+        linked = device_id in coordinator.han_links  # measurements come from the Cozify HAN integration
         for key, name_suffix, dc, unit, sc, cat in SENSOR_TYPES:
-            if device.get(key) is not None:
+            if device.get(key) is not None and not (linked and cat is not EntityCategory.DIAGNOSTIC):
                 entities.append(CozifyHubSensor(
                     coordinator, device_id, key, name_suffix, dc, unit, sc, cat))
     async_add_entities(entities)
