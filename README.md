@@ -21,8 +21,6 @@
 </p>
 <!-- ha-marketplace:exclude-end -->
 
-> **Support.** Cozify supports this integration on a best-effort basis. It is a contribution to the ecosystem by Cozify and open to the community for further development. Problems can be reported as an issue on GitHub; pull requests are welcome.
-
 # Cozify HUB for Home Assistant
 
 Custom integration for Home Assistant for the **Cozify HUB** product family (ION, ZEN, DIN). It brings
@@ -30,6 +28,12 @@ the devices connected to the hub into Home Assistant. For the Cozify HAN meter r
 [Cozify HAN integration](https://github.com/cozify/han-home-assistant).
 
 The Cozify HUB is available at <https://www.cozify.fi/products/cozify-ion>.
+
+If you find this integration useful, we would be grateful if you could add a star ⭐ at <https://github.com/cozify/hub-home-assistant>.
+
+> **Support.** Cozify supports this integration on a best-effort basis. It is a contribution to the ecosystem by Cozify and open to the community for further development. Problems can be reported as an issue on GitHub; pull requests are welcome. What changed in each version is in the [releases](https://github.com/cozify/hub-home-assistant/releases).
+
+**Languages.** English is the default. With Home Assistant set to Swedish or Finnish, the setup pages and their messages are in that language. Devices and entities take the names they have in the Cozify app.
 
 ## Features
 
@@ -47,27 +51,38 @@ The Cozify HUB is available at <https://www.cozify.fi/products/cozify-ion>.
 
 ## Requirements
 
-- Home Assistant: the version in `hacs.json` or newer (see Supported Home Assistant versions below)
-- A Cozify HUB (ION, ZEN or DIN) on the same network as Home Assistant
-- A Cozify account
+- Home Assistant 2026.7 or later; the two latest releases are supported.
+- A Cozify HUB (ION, ZEN or DIN) on the same network as Home Assistant.
+- A Cozify account.
 
 ## Installation
 
-Install **Cozify HUB** from the Home Assistant Marketplace (Settings → Marketplace) and restart Home
-Assistant.
+### Step 1: Install from the Marketplace
 
-## Configuration
+Cozify HUB is in the Home Assistant Marketplace (Home Assistant 2026.11 or later). On older versions, install it from HACS.
 
-Settings → Devices & services → Add integration → **Cozify HUB**. The setup asks for these, one step at
-a time:
+<!-- ha-marketplace:exclude-start -->
+[![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=cozify&repository=hub-home-assistant&category=integration)
+
+1. Go to **Settings → Marketplace** and search for **Cozify HUB**.
+2. Open the result and select **Install**, check the version and select **Install** again.
+<!-- ha-marketplace:exclude-end -->
+3. Restart Home Assistant if Settings → Repairs asks for it.
+
+To try a release candidate before it is released, enable the **Pre-release** switch of the repository under **Settings → Devices & services → Marketplace** (the entity is disabled by default).
+
+### Step 2: Add the integration
+
+Go to **Settings → Devices & services**, select **Add integration** and search for **Cozify HUB**. The setup asks for these, one step at a time:
 
 - **E-mail address**: the address you sign in to the Cozify app with. The Cozify cloud mails a sign-in
   code to it.
 - **Sign-in code**: the one-time code in that e-mail. It is single-use and expires quickly; if it has
   expired, start again to get a new one.
 - **HUB**: the hubs on your Cozify account that are not set up in Home Assistant yet, by name, with the
-  local address where each was found. Shown only when there is more than one; a single hub is used
-  without asking. Hubs already set up are not offered. To add another hub of the same account later, add
+  local address where each was found. A single new hub is used without asking; the list is shown when
+  there are several, or when a hub is set up already. The list also has an address field: enter the new
+  address of a hub set up already there to update it. To add another hub of the same account later, add
   the integration again: only the hubs not yet set up are offered.
 - **The HUB's IP address (e.g. 192.0.2.75)**: asked only when the hub was not found on the local network
   (for example when it is at another location, or Home Assistant reaches the internet through a
@@ -122,10 +137,6 @@ is changed on the hub or in your Cozify account.
     logs:
       custom_components.cozify_hub: debug
   ```
-
-## Changes
-
-See the [releases](https://github.com/cozify/hub-home-assistant/releases).
 
 ## Development, versions and releases
 
