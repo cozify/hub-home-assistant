@@ -1,5 +1,7 @@
 """A HAN reader behind the hub that the Cozify HAN integration also shows is one device, and the hub's per-phase
 meter readings for the meters it does show itself."""
+from unittest.mock import patch
+
 import pytest
 from homeassistant.config_entries import ConfigEntryDisabler
 from homeassistant.helpers import device_registry as dr, entity_registry as er
@@ -152,6 +154,15 @@ async def test_a_reported_uuid_decides_over_the_serial(hass, hub_api):
     _han_entry(hass)
     entry = await _setup(hass)
     assert "dev-han_active_power" in _ids(hass, entry)
+
+
+async def test_a_burst_of_registry_events_reloads_once(hass, meters):
+    entry = await _setup(hass)
+    with patch.object(hass.config_entries, "async_schedule_reload") as reload:
+        _han_entry(hass)
+        dr.async_get(hass).async_get_or_create(config_entry_id=entry.entry_id, identifiers={(DOMAIN, "x")})
+        await hass.async_block_till_done()
+    assert reload.call_count == 1
 
 
 async def test_a_reader_without_a_serial_links_by_uuid(hass, hub_api):

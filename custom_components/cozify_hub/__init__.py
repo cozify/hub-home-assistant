@@ -142,11 +142,15 @@ def _hub_entities(ent_reg: er.EntityRegistry, entry: ConfigEntry, device_id: str
 def _han_change_listener(hass: HomeAssistant, entry: ConfigEntry, coordinator: CozifyHubCoordinator):
     """Reload when a HAN reader starts or stops being shown by the Cozify HAN integration, so the hub's entities
     move to the right device."""
+    reloading = False
+
     @callback
     def changed(event) -> None:
-        if not any(d.get("type") == HAN_READER for d in coordinator.data["devices"].values()):
+        nonlocal reloading
+        if reloading or not any(d.get("type") == HAN_READER for d in coordinator.data["devices"].values()):
             return
         if _han_links(hass, coordinator) != coordinator.han_links:
+            reloading = True  # one reload for a burst of registry events; the next setup listens anew
             hass.config_entries.async_schedule_reload(entry.entry_id)
     return changed
 
