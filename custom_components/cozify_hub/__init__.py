@@ -77,19 +77,38 @@ async def async_setup_entry(hass: HomeAssistant, entry: CozifyHubConfigEntry) ->
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     _remove_entities_no_longer_made(hass, entry, coordinator)
     _remove_linked_hub_devices(hass, entry, coordinator)
-    entry.async_on_unload(hass.bus.async_listen(
-        dr.EVENT_DEVICE_REGISTRY_UPDATED, _han_change_listener(hass, entry, coordinator)))
+    _set_linked_visibility(hass, entry, coordinator)
+    changed = _han_change_listener(hass, entry, coordinator)
+    entry.async_on_unload(hass.bus.async_listen(dr.EVENT_DEVICE_REGISTRY_UPDATED, changed))
+    changed(None)  # a change while the platforms were set up, before the listener
     return True
 
 
 @callback
 def _link_han_readers(hass: HomeAssistant, coordinator: CozifyHubCoordinator) -> None:
     """Find the HAN readers that the Cozify HAN integration also shows (see han_link)."""
-    coordinator.han_links = {
+    coordinator.han_links = _han_links(hass, coordinator)
+
+
+def _han_links(hass: HomeAssistant, coordinator: CozifyHubCoordinator) -> dict[str, str]:
+    return {
         device_id: han.id
         for device_id, device in coordinator.data["devices"].items()
         if (han := find_han_device(hass, device))
     }
+
+
+@callback
+def _set_linked_visibility(hass: HomeAssistant, entry: ConfigEntry, coordinator: CozifyHubCoordinator) -> None:
+    """Hide the hub's entities of a linked reader, and show them again when the link is gone; a user's own
+    choice is left alone."""
+    ent_reg = er.async_get(hass)
+    for entity in er.async_entries_for_config_entry(ent_reg, entry.entry_id):
+        linked = any(entity.unique_id.startswith(f"{d}_") for d in coordinator.han_links)  # unique id: <device>_<key>
+        if linked and entity.hidden_by is None:
+            ent_reg.async_update_entity(entity.entity_id, hidden_by=er.RegistryEntryHider.INTEGRATION)
+        elif not linked and entity.hidden_by is er.RegistryEntryHider.INTEGRATION:
+            ent_reg.async_update_entity(entity.entity_id, hidden_by=None)
 
 
 @callback
@@ -117,13 +136,9 @@ def _han_change_listener(hass: HomeAssistant, entry: ConfigEntry, coordinator: C
     move to the right device."""
     @callback
     def changed(event) -> None:
-        if event.data["action"] == "remove" and not coordinator.han_links:
+        if not any(d.get("type") == HAN_READER for d in coordinator.data["devices"].values()):
             return
-        readers = {i: d for i, d in coordinator.data["devices"].items() if d.get("type") == HAN_READER}
-        if not readers:
-            return
-        now = {i for i, d in readers.items() if find_han_device(hass, d)}
-        if now != set(coordinator.han_links):
+        if _han_links(hass, coordinator) != coordinator.han_links:
             hass.config_entries.async_schedule_reload(entry.entry_id)
     return changed
 

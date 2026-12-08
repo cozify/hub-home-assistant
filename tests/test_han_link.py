@@ -110,6 +110,7 @@ async def test_the_hubs_own_device_goes_when_the_han_integration_is_added_later(
     ids = _ids(hass, entry)
     assert {k for k in ids if k.startswith("dev-han_")} == {"dev-han_rssi"}
     assert ids["dev-han_rssi"].device_id == han_device.id
+    assert ids["dev-han_rssi"].hidden_by is er.RegistryEntryHider.INTEGRATION  # it was visible before the link
     assert _own(hass, entry) is None
 
 
@@ -122,3 +123,24 @@ async def test_the_reader_gets_its_own_device_again_when_the_han_integration_goe
     assert "dev-han_active_power" in ids
     own = _own(hass, entry)
     assert own is not None and ids["dev-han_active_power"].device_id == own.id
+    assert ids["dev-han_rssi"].hidden_by is None  # shown again
+
+
+async def test_a_users_own_hiding_is_kept(hass, meters):
+    han, _ = _han_entry(hass)
+    entry = await _setup(hass)
+    rssi = _ids(hass, entry)["dev-han_rssi"]
+    er.async_get(hass).async_update_entity(rssi.entity_id, hidden_by=er.RegistryEntryHider.USER)
+    await hass.config_entries.async_remove(han.entry_id)
+    await hass.async_block_till_done()
+    assert _ids(hass, entry)["dev-han_rssi"].hidden_by is er.RegistryEntryHider.USER
+
+
+async def test_a_reader_without_a_serial_links_by_uuid(hass, hub_api):
+    reader = {**HAN_READER, "name": "Cozify HAN", "model": "HAN", "uuid": HAN_UUID}
+    hub_api["get_devices"].return_value = {**DEVICES, "dev-han": reader}
+    _, han_device = _han_entry(hass)
+    entry = await _setup(hass)
+    ids = _ids(hass, entry)
+    assert {k for k in ids if k.startswith("dev-han_")} == {"dev-han_rssi"}
+    assert ids["dev-han_rssi"].device_id == han_device.id

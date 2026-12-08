@@ -139,6 +139,7 @@ class CozifyHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "state_type": stype,
             "manufacturer": d.get("manufacturer"),
             "model": d.get("model"),
+            "uuid": d.get("uuid"),  # the device's own id (a HAN reader's uuid), when the hub reports one
             "room_id": room_id,
             "room_name": room_names.get(room_id) if room_id else None,
             "capabilities": caps,
