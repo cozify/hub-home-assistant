@@ -6,6 +6,7 @@ import base64
 import ipaddress
 import json
 import logging
+from collections.abc import Callable
 from typing import Any
 from urllib.parse import urlencode
 
@@ -310,7 +311,8 @@ class CozifyHubAuth:
         self.all_keys_answered = True  # whether every cloud address answered the last get_all_hub_keys
 
     async def _call(self, method: str, path: str, *, data: str | None = None,
-                    headers: dict | None = None, as_json: bool = False) -> Any:
+                    headers: dict | None = None, as_json: bool = False,
+                    accept: Callable[[Any], bool] | None = None) -> Any:
         """Call the cloud, trying the other address if the first refuses the path, fails or does not answer
         (the account and the sign-in are the same on both); the one that answers stays first."""
         urls = list(self._urls)
@@ -327,8 +329,11 @@ class CozifyHubAuth:
                     if status in (400, 401, 403):
                         raise CozifyHubAuthError(f"The Cozify cloud refused the request ({status})")
                     resp.raise_for_status()
+                    answer = await resp.json(content_type=None) if as_json else await resp.text()
+                    if accept is not None and not accept(answer):   # 200, but not the answer: try the other
+                        raise ValueError("an answer of the wrong shape")
                     self._urls = [base] + [url for url in urls if url != base]
-                    return await resp.json(content_type=None) if as_json else await resp.text()
+                    return answer
             except TimeoutError as err:
                 error = CozifyHubConnectionError("Timeout calling the Cozify cloud")
                 error.__cause__ = err
@@ -359,9 +364,8 @@ class CozifyHubAuth:
 
     async def get_hub_keys(self, cloud_token: str) -> dict[str, str]:
         """The account's hubs: hub id → hub key."""
-        answer = await self._call("GET", "/user/hubkeys", headers={"Authorization": cloud_token}, as_json=True)
-        if not isinstance(answer, dict):
-            raise CozifyHubConnectionError("The Cozify cloud did not answer with a key list")
+        answer = await self._call("GET", "/user/hubkeys", headers={"Authorization": cloud_token}, as_json=True,
+                                  accept=lambda a: isinstance(a, dict))
         return {k: v for k, v in answer.items() if isinstance(k, str) and isinstance(v, str) and v}
 
     async def get_all_hub_keys(self, cloud_token: str) -> dict[str, str]:

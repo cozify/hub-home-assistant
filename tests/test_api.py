@@ -339,3 +339,10 @@ async def test_a_key_list_is_checked(session, aioclient_mock, answer, expected):
     else:
         with pytest.raises(expected):
             await CozifyHubAuth(session).get_hub_keys("t")
+
+
+@pytest.mark.parametrize("answer", [{"json": None}, {"json": ["a", "list"]}, {"text": "<html>maintenance</html>"}])
+async def test_a_malformed_key_list_tries_the_other_cloud(session, aioclient_mock, answer):
+    aioclient_mock.get(f"{CLOUD}/user/hubkeys", **answer)
+    aioclient_mock.get(f"{CLOUD_LEGACY}/user/hubkeys", json={"hub-1": "key-1"})
+    assert await CozifyHubAuth(session).get_hub_keys("t") == {"hub-1": "key-1"}
