@@ -31,6 +31,14 @@ except ImportError:  # Home Assistant before 2026.12: the coordinator logs a pla
 _LOGGER = logging.getLogger(__name__)
 
 
+def _phase(values, index: int) -> float | None:
+    """One phase of a per-phase state array, or None when the hub does not report it."""
+    if isinstance(values, (list, tuple)) and len(values) > index and isinstance(values[index], (int, float)) \
+            and not isinstance(values[index], bool):
+        return values[index]
+    return None
+
+
 def _is_thermometer(state_type: str, capabilities: list[str]) -> bool:
     """Whether the device's ``temperature`` is degrees Celsius rather than a light's colour temperature."""
     if state_type == "STATE_LIGHT":
@@ -51,6 +59,8 @@ class CozifyHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     ) -> None:
         self.api = api
         self._entry = entry
+        # hub device id -> the Cozify HAN integration's device id, for HAN readers set up there too
+        self.han_links: dict[str, str] = {}
         interval = (DEFAULT_SCAN_INTERVAL_LOCAL
                     if connection_mode == CONNECTION_MODE_LOCAL
                     else DEFAULT_SCAN_INTERVAL_CLOUD)
@@ -129,6 +139,7 @@ class CozifyHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "state_type": stype,
             "manufacturer": d.get("manufacturer"),
             "model": d.get("model"),
+            "uuid": d.get("uuid"),  # the device's own id (a HAN reader's uuid), when the hub reports one
             "room_id": room_id,
             "room_name": room_names.get(room_id) if room_id else None,
             "capabilities": caps,
@@ -165,6 +176,9 @@ class CozifyHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "active_power": state.get("activePower"),
             "total_power": state.get("totalPower"),
             "power_today": state.get("powerToday"),
+            # per phase (PHASE_P W, PHASE_I A, PHASE_U V): index 0 is L1, e.g. a HAN reader or a 3-phase meter
+            **{f"phase_{kind}_{i + 1}": _phase(state.get(key), i)
+               for kind, key in (("power", "phaseP"), ("current", "phaseI"), ("voltage", "phaseU")) for i in range(3)},
             # battery
             "battery": state.get("battery"),
             "battery_v": state.get("batteryV"),

@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections.abc import Awaitable
 
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
@@ -34,6 +35,11 @@ class CozifyHubEntity(CoordinatorEntity[CozifyHubCoordinator]):
     def __init__(self, coordinator: CozifyHubCoordinator, device_id: str) -> None:
         super().__init__(coordinator)
         self._device_id = device_id
+        if han_device_id := coordinator.han_links.get(device_id):
+            # the Cozify HAN integration shows this reader: join its device, which that integration owns and
+            # names, and stay out of sight
+            self.device_entry = dr.async_get(coordinator.hass).async_get(han_device_id)
+            self._attr_entity_registry_visible_default = False
 
     @property
     def _device(self) -> dict:
@@ -50,7 +56,9 @@ class CozifyHubEntity(CoordinatorEntity[CozifyHubCoordinator]):
         await send_command(self.coordinator, command)
 
     @property
-    def device_info(self) -> DeviceInfo:
+    def device_info(self) -> DeviceInfo | None:
+        if self._device_id in self.coordinator.han_links:
+            return None  # the device entry set in __init__
         info = DeviceInfo(
             identifiers={(DOMAIN, self._device_id)},
             name=self._device.get("name"),

@@ -27,6 +27,7 @@ from .const import (
     PLATFORMS,
 )
 from .coordinator import CozifyHubCoordinator
+from .han_link import HAN_READER, find_han_device, hub_device
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -72,9 +73,86 @@ async def async_setup_entry(hass: HomeAssistant, entry: CozifyHubConfigEntry) ->
         hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_HUB_VERSION: api.hub_version})
     entry.runtime_data = coordinator
     _register_hub_device(hass, entry, api)  # before the platforms: their devices are connected via the hub
+    _link_han_readers(hass, coordinator)
+    was_on = _entity_devices(hass, entry)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     _remove_entities_no_longer_made(hass, entry, coordinator)
+    _remove_linked_hub_devices(hass, entry, coordinator)
+    _set_linked_visibility(hass, entry, coordinator, was_on)
+    changed = _han_change_listener(hass, entry, coordinator)
+    entry.async_on_unload(hass.bus.async_listen(dr.EVENT_DEVICE_REGISTRY_UPDATED, changed))
+    changed(None)  # a change while the platforms were set up, before the listener
     return True
+
+
+@callback
+def _link_han_readers(hass: HomeAssistant, coordinator: CozifyHubCoordinator) -> None:
+    """Find the HAN readers that the Cozify HAN integration also shows (see han_link)."""
+    coordinator.han_links = _han_links(hass, coordinator)
+
+
+def _han_links(hass: HomeAssistant, coordinator: CozifyHubCoordinator) -> dict[str, str]:
+    return {
+        device_id: han.id
+        for device_id, device in coordinator.data["devices"].items()
+        if (han := find_han_device(hass, device))
+    }
+
+
+@callback
+def _entity_devices(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, str | None]:
+    return {e.entity_id: e.device_id for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)}
+
+
+@callback
+def _set_linked_visibility(hass: HomeAssistant, entry: ConfigEntry, coordinator: CozifyHubCoordinator,
+                           was_on: dict[str, str | None]) -> None:
+    """When a reader becomes linked, hide the hub's entities of it; when the link is gone, show the ones this
+    integration hid. Only at those moments, so a user's own Show or Hide later is kept."""
+    ent_reg, linked_to = er.async_get(hass), set(coordinator.han_links.values())
+    for entity in er.async_entries_for_config_entry(ent_reg, entry.entry_id):
+        if entity.entity_id not in was_on or entity.device_id == was_on[entity.entity_id]:
+            continue  # new (created hidden or not) or on the same device as before
+        if entity.device_id in linked_to and entity.hidden_by is None:
+            ent_reg.async_update_entity(entity.entity_id, hidden_by=er.RegistryEntryHider.INTEGRATION)
+        elif entity.device_id not in linked_to and entity.hidden_by is er.RegistryEntryHider.INTEGRATION:
+            ent_reg.async_update_entity(entity.entity_id, hidden_by=None)
+
+
+@callback
+def _remove_linked_hub_devices(hass: HomeAssistant, entry: ConfigEntry, coordinator: CozifyHubCoordinator) -> None:
+    """An older setup made a device of the hub's own for a reader the Cozify HAN integration shows: remove the
+    hub's measurement entities of it and the device, now that its status entities are on the HAN's device."""
+    ent_reg, dev_reg = er.async_get(hass), dr.async_get(hass)
+    for device_id in coordinator.han_links:
+        own = hub_device(hass, entry.entry_id, device_id)
+        if own is None:
+            continue
+        for entity in _hub_entities(ent_reg, entry, own.id):
+            ent_reg.async_remove(entity.entity_id)
+        if not er.async_entries_for_device(ent_reg, own.id, include_disabled_entities=True):
+            dev_reg.async_update_device(own.id, remove_config_entry_id=entry.entry_id)
+
+
+def _hub_entities(ent_reg: er.EntityRegistry, entry: ConfigEntry, device_id: str) -> list[er.RegistryEntry]:
+    return [e for e in er.async_entries_for_device(ent_reg, device_id, include_disabled_entities=True)
+            if e.config_entry_id == entry.entry_id]
+
+
+def _han_change_listener(hass: HomeAssistant, entry: ConfigEntry, coordinator: CozifyHubCoordinator):
+    """Reload when a HAN reader starts or stops being shown by the Cozify HAN integration, so the hub's entities
+    move to the right device."""
+    reloading = False
+
+    @callback
+    def changed(event) -> None:
+        nonlocal reloading
+        if reloading or not any(d.get("type") == HAN_READER for d in coordinator.data["devices"].values()):
+            return
+        if _han_links(hass, coordinator) != coordinator.han_links:
+            reloading = True  # one reload for a burst of registry events; the next setup listens anew
+            hass.config_entries.async_schedule_reload(entry.entry_id)
+    return changed
 
 
 @callback
