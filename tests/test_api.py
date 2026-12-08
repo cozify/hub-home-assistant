@@ -333,6 +333,7 @@ async def test_every_clouds_keys_and_whether_all_answered(session, aioclient_moc
 ])
 async def test_a_key_list_is_checked(session, aioclient_mock, answer, expected):
     aioclient_mock.get(f"{CLOUD}/user/hubkeys", **answer)
+    aioclient_mock.get(f"{CLOUD_LEGACY}/user/hubkeys", **answer)   # an unreadable answer tries the other cloud
     if isinstance(expected, dict):
         assert await CozifyHubAuth(session).get_hub_keys("t") == expected
     else:
