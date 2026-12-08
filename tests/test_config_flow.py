@@ -272,8 +272,15 @@ async def test_hubs_already_set_up_are_left_out_by_their_id_only(hass, aioclient
     keys = {HUB_ID: hub_key(HUB_ID, "Cabin"), OTHER_ID: hub_key(OTHER_ID, "Cabin")}
     account(aioclient_mock, keys, lan_new=[HUB_IP], hubs={HUB_IP: hub(HUB_ID, "Cabin")})
     result = await _to_hub_ip(hass)
-    # one hub left: no list; it was not found on the network, so its address is asked
-    assert result["step_id"] == "hub_ip" and result["description_placeholders"] == {"hub_name": "Cabin"}
+    if configured.get("source") == config_entries.SOURCE_IGNORE:
+        # one hub left and none in use: no list; it was not found on the network, so its address is asked
+        assert result["step_id"] == "hub_ip" and result["description_placeholders"] == {"hub_name": "Cabin"}
+    else:  # a hub in use: the list, with the address field for that hub
+        assert result["step_id"] == "pick_hub"
+        options = result["data_schema"].schema["hub_id"].config["options"]
+        assert [o["value"] for o in options] == [OTHER_ID]
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {"hub_id": OTHER_ID})
+        assert result["step_id"] == "hub_ip"
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"hub_ip": HUB_IP})
     if configured.get("source") == config_entries.SOURCE_IGNORE:
         assert result["errors"] == {"base": "wrong_hub"}  # an ignored hub answers there, not the one chosen
@@ -363,3 +370,16 @@ async def test_no_hubs_listed_while_a_cloud_did_not_answer(hass, aioclient_mock)
     aioclient_mock.get(f"{OLD}/user/hubkeys", status=503)
     result = await _to_hub_ip(hass)
     assert result["step_id"] == "otp" and result["errors"] == {"base": "cloud_incomplete"}
+
+
+async def test_the_only_new_hub_is_not_added_unasked_when_a_hub_is_set_up(hass, aioclient_mock, hub_api):
+    """The new hub is found, but the user may have come to update the address of the hub set up already."""
+    entry = MockConfigEntry(domain=DOMAIN, version=2, unique_id=HUB_ID, data=entry_data(hub_host="192.0.2.1"))
+    entry.add_to_hass(hass)
+    keys = {HUB_ID: hub_key(HUB_ID), OTHER_ID: hub_key(OTHER_ID, "Cabin")}
+    account(aioclient_mock, keys, lan_new=[HUB_IP, OTHER_IP], hubs={HUB_IP: hub(HUB_ID), OTHER_IP: hub(OTHER_ID)})
+    result = await _to_hub_ip(hass)
+    assert result["step_id"] == "pick_hub"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"hub_ip": HUB_IP})
+    assert result["type"] is FlowResultType.ABORT and result["reason"] == "already_configured"
+    assert entry.data["hub_host"] == HUB_IP

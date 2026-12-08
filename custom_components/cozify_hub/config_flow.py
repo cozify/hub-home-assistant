@@ -168,7 +168,9 @@ class CozifyHubConfigFlow(ConfigFlow, domain=DOMAIN):
             # every hub on the account is set up: an address entered by hand updates the hub's entry
             return await self.async_step_hub_ip()
         await self._discover(set(new))
-        if len(new) == 1:
+        if len(new) == 1 and not self._set_up_ids():
+            # the first hub, the only one: no question. With a hub set up already the list is shown, since
+            # its address field is the way to update that hub's address
             self._hub_id = new[0]
             return await self._use_chosen()
         return await self.async_step_pick_hub()
