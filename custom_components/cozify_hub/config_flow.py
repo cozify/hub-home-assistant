@@ -56,6 +56,7 @@ class CozifyHubConfigFlow(ConfigFlow, domain=DOMAIN):
     def __init__(self) -> None:
         self._email: str | None = None
         self._cloud_token: str | None = None
+        self._otp_used: str | None = None   # the code that gave _cloud_token
         self._hub_keys: dict[str, str] = {}
         self._hub_version: str | None = None
         self._auth_client: CozifyHubAuth | None = None
@@ -128,8 +129,13 @@ class CozifyHubConfigFlow(ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
         if user_input is not None:
             auth = self._auth()
+            otp = user_input["otp"].strip()
             try:
-                self._cloud_token = await auth.verify_otp(self._email or "", user_input["otp"].strip())
+                if not (self._cloud_token and otp == self._otp_used):
+                    # a code works once: sent again (the cloud failed after it), the session it gave is reused
+                    self._cloud_token = None
+                    self._cloud_token = await auth.verify_otp(self._email or "", otp)
+                    self._otp_used = otp
                 self._hub_keys = await auth.get_hub_keys(self._cloud_token) or {}
             except CozifyHubAuthError:
                 errors["base"] = "invalid_auth"

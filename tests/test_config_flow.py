@@ -398,3 +398,22 @@ async def test_the_only_hub_is_not_added_unasked_when_a_cloud_did_not_answer(has
     assert result["step_id"] == "pick_hub"
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"hub_id": HUB_ID})
     assert result["type"] is FlowResultType.CREATE_ENTRY and result["result"].unique_id == HUB_ID
+
+
+async def test_the_same_code_again_after_a_cloud_failure_reuses_the_session(hass, cloud, hub_api):
+    """The code was accepted, then the hub list failed: sending the same code again does not sign in again."""
+    cloud["get_hub_keys"].side_effect = [CozifyHubConnectionError("down"), {HUB_ID: "hub-key"}]
+    result = await _to_hub_ip(hass)
+    assert result["step_id"] == "otp" and result["errors"] == {"base": "cannot_connect"}
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"otp": "123456"})
+    assert result["step_id"] == "hub_ip"
+    cloud["verify_otp"].assert_awaited_once()
+
+
+async def test_a_new_code_signs_in_again(hass, cloud):
+    cloud["get_all_hub_keys"].return_value = {}
+    cloud["get_hub_keys"].return_value = {}
+    result = await _to_hub_ip(hass)
+    assert result["errors"] == {"base": "no_hubs"}
+    await hass.config_entries.flow.async_configure(result["flow_id"], {"otp": "654321"})
+    assert cloud["verify_otp"].await_count == 2
