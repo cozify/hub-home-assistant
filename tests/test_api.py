@@ -323,3 +323,18 @@ async def test_every_clouds_keys_and_whether_all_answered(session, aioclient_moc
     keys = await auth.get_all_hub_keys("cloud-token")
     assert keys == ({"hub-1": "key-1", "hub-2": "key-2"} if answered else {"hub-1": "key-1"})
     assert auth.all_keys_answered is answered
+
+
+@pytest.mark.parametrize(("answer", "expected"), [
+    ({"json": {"hub-1": "key-1", "hub-2": None, "hub-3": "", "hub-4": 5}}, {"hub-1": "key-1"}),
+    ({"json": ["not", "keys"]}, CozifyHubConnectionError),
+    ({"json": None}, CozifyHubConnectionError),
+    ({"text": "<html>maintenance</html>"}, CozifyHubConnectionError),
+])
+async def test_a_key_list_is_checked(session, aioclient_mock, answer, expected):
+    aioclient_mock.get(f"{CLOUD}/user/hubkeys", **answer)
+    if isinstance(expected, dict):
+        assert await CozifyHubAuth(session).get_hub_keys("t") == expected
+    else:
+        with pytest.raises(expected):
+            await CozifyHubAuth(session).get_hub_keys("t")

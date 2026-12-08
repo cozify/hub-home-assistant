@@ -338,6 +338,9 @@ class CozifyHubAuth:
             except aiohttp.ClientError as err:
                 error = CozifyHubConnectionError(f"Cozify cloud: {type(err).__name__}")
                 error.__cause__ = err
+            except ValueError as err:   # an empty or garbled body where JSON was expected
+                error = CozifyHubConnectionError("The Cozify cloud answered something unreadable")
+                error.__cause__ = err
             _LOGGER.debug("Cozify cloud %s: %s", base, error)
         raise error or CozifyHubConnectionError("No Cozify cloud address answered")
 
@@ -356,7 +359,10 @@ class CozifyHubAuth:
 
     async def get_hub_keys(self, cloud_token: str) -> dict[str, str]:
         """The account's hubs: hub id → hub key."""
-        return await self._call("GET", "/user/hubkeys", headers={"Authorization": cloud_token}, as_json=True)
+        answer = await self._call("GET", "/user/hubkeys", headers={"Authorization": cloud_token}, as_json=True)
+        if not isinstance(answer, dict):
+            raise CozifyHubConnectionError("The Cozify cloud did not answer with a key list")
+        return {k: v for k, v in answer.items() if isinstance(k, str) and isinstance(v, str) and v}
 
     async def get_all_hub_keys(self, cloud_token: str) -> dict[str, str]:
         """The account's hub keys from every cloud address, merged: each cloud lists the hubs that talk to it.
@@ -371,7 +377,7 @@ class CozifyHubAuth:
                         answer = await resp.json(content_type=None)
                         if not isinstance(answer, dict):  # null, a list, a number: not an answer
                             raise ValueError("not a key list")
-                        keys.update({k: v for k, v in answer.items() if isinstance(k, str) and isinstance(v, str)})
+                        keys.update({k: v for k, v in answer.items() if isinstance(k, str) and isinstance(v, str) and v})
                     else:
                         self.all_keys_answered = False
             except (TimeoutError, aiohttp.ClientError, ValueError) as err:
