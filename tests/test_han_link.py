@@ -136,6 +136,24 @@ async def test_a_users_own_hiding_is_kept(hass, meters):
     assert _ids(hass, entry)["dev-han_rssi"].hidden_by is er.RegistryEntryHider.USER
 
 
+async def test_a_users_show_survives_a_reload(hass, meters):
+    _han_entry(hass)
+    entry = await _setup(hass)
+    rssi = _ids(hass, entry)["dev-han_rssi"]
+    er.async_get(hass).async_update_entity(rssi.entity_id, hidden_by=None)
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert _ids(hass, entry)["dev-han_rssi"].hidden_by is None
+
+
+async def test_a_reported_uuid_decides_over_the_serial(hass, hub_api):
+    other = {**HAN_READER, "uuid": "00000000-0000-0000-0000-0000000000bb"}  # same serial in the name, other uuid
+    hub_api["get_devices"].return_value = {**DEVICES, "dev-han": other}
+    _han_entry(hass)
+    entry = await _setup(hass)
+    assert "dev-han_active_power" in _ids(hass, entry)
+
+
 async def test_a_reader_without_a_serial_links_by_uuid(hass, hub_api):
     reader = {**HAN_READER, "name": "Cozify HAN", "model": "HAN", "uuid": HAN_UUID}
     hub_api["get_devices"].return_value = {**DEVICES, "dev-han": reader}

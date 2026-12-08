@@ -74,10 +74,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: CozifyHubConfigEntry) ->
     entry.runtime_data = coordinator
     _register_hub_device(hass, entry, api)  # before the platforms: their devices are connected via the hub
     _link_han_readers(hass, coordinator)
+    was_on = _entity_devices(hass, entry)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     _remove_entities_no_longer_made(hass, entry, coordinator)
     _remove_linked_hub_devices(hass, entry, coordinator)
-    _set_linked_visibility(hass, entry, coordinator)
+    _set_linked_visibility(hass, entry, coordinator, was_on)
     changed = _han_change_listener(hass, entry, coordinator)
     entry.async_on_unload(hass.bus.async_listen(dr.EVENT_DEVICE_REGISTRY_UPDATED, changed))
     changed(None)  # a change while the platforms were set up, before the listener
@@ -99,15 +100,22 @@ def _han_links(hass: HomeAssistant, coordinator: CozifyHubCoordinator) -> dict[s
 
 
 @callback
-def _set_linked_visibility(hass: HomeAssistant, entry: ConfigEntry, coordinator: CozifyHubCoordinator) -> None:
-    """Hide the hub's entities of a linked reader, and show them again when the link is gone; a user's own
-    choice is left alone."""
-    ent_reg = er.async_get(hass)
+def _entity_devices(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, str | None]:
+    return {e.entity_id: e.device_id for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)}
+
+
+@callback
+def _set_linked_visibility(hass: HomeAssistant, entry: ConfigEntry, coordinator: CozifyHubCoordinator,
+                           was_on: dict[str, str | None]) -> None:
+    """When a reader becomes linked, hide the hub's entities of it; when the link is gone, show the ones this
+    integration hid. Only at those moments, so a user's own Show or Hide later is kept."""
+    ent_reg, linked_to = er.async_get(hass), set(coordinator.han_links.values())
     for entity in er.async_entries_for_config_entry(ent_reg, entry.entry_id):
-        linked = any(entity.unique_id.startswith(f"{d}_") for d in coordinator.han_links)  # unique id: <device>_<key>
-        if linked and entity.hidden_by is None:
+        if entity.entity_id not in was_on or entity.device_id == was_on[entity.entity_id]:
+            continue  # new (created hidden or not) or on the same device as before
+        if entity.device_id in linked_to and entity.hidden_by is None:
             ent_reg.async_update_entity(entity.entity_id, hidden_by=er.RegistryEntryHider.INTEGRATION)
-        elif not linked and entity.hidden_by is er.RegistryEntryHider.INTEGRATION:
+        elif entity.device_id not in linked_to and entity.hidden_by is er.RegistryEntryHider.INTEGRATION:
             ent_reg.async_update_entity(entity.entity_id, hidden_by=None)
 
 

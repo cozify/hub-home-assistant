@@ -31,7 +31,10 @@ def han_serial(device: dict) -> str | None:
 
 
 def _han_uuids(device: dict) -> set[str]:
-    return {str(v).lower() for v in (device.get("uuid"), device.get("id")) if v}
+    """The uuids the reader may have: the one the hub reports, otherwise its hub id (which may be the uuid)."""
+    if device.get("uuid"):
+        return {str(device["uuid"]).lower()}
+    return {str(device["id"]).lower()} if device.get("id") else set()
 
 
 def _is_han_device(hass: HomeAssistant, device: dr.DeviceEntry) -> bool:
@@ -47,7 +50,8 @@ def find_han_device(hass: HomeAssistant, device: dict) -> dr.DeviceEntry | None:
     """The Cozify HAN integration's device for this hub device, if it is a HAN reader set up there."""
     if device.get("type") != HAN_READER:
         return None
-    serial, uuids = han_serial(device), _han_uuids(device)
+    # a uuid the hub reports decides; the serial number (from a name that a user may edit) only without one
+    serial, uuids = (None if device.get("uuid") else han_serial(device)), _han_uuids(device)
     for candidate in dr.async_get(hass).devices.values():
         if not _is_han_device(hass, candidate):
             continue
