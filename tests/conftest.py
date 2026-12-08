@@ -108,6 +108,7 @@ def cloud():
         verify_otp=AsyncMock(return_value="cloud-token"),
         get_hub_keys=AsyncMock(return_value={HUB_ID: "hub-key"}),
         get_all_hub_keys=AsyncMock(return_value={HUB_ID: "hub-key"}),
+        get_lan_addresses=AsyncMock(return_value=[]),  # nothing found on the network unless a test says so
         get_hub_info_local=AsyncMock(return_value={"reachable": True, "online": True, "hubId": HUB_ID,
                                                    "name": "Cozify HUB", "version": HUB_VERSION}),
     )
@@ -134,7 +135,8 @@ class HubHttp:
         self.mock = aioclient_mock
         self.base = base
         # the hub's description: local /hub, or /hub/remote/hub through the cloud
-        aioclient_mock.get(f"{base.rsplit('/cc/', 1)[0]}/hub", json={"hubId": HUB_ID, "version": version})
+        aioclient_mock.get(f"{base.rsplit('/cc/', 1)[0]}/hub", json={"hubId": HUB_ID, "name": "Home hub",
+                                                                         "version": version})
         self.answers = {"devices": DEVICES, "rooms": ROOMS, "scenes": SCENES, "groups": {}, "alarms": {}}
         self.status = {}  # endpoint -> HTTP status to answer with
         self.exc = {}  # endpoint -> exception to raise instead of answering

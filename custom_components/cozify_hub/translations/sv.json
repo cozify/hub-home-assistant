@@ -17,7 +17,7 @@
       },
       "hub_ip": {
         "title": "HUB:ens IP-adress",
-        "description": "Ange HUB:ens lokala IP-adress. Den visas i routern eller i Cozify-appen.",
+        "description": "Ange den lokala IP-adressen för {hub_name}: den syns i routern eller i Cozify-appen. Home Assistant kontrollerar att just denna HUB svarar på adressen.",
         "data": {
           "hub_ip": "HUB:ens IP-adress (t.ex. 192.0.2.75)"
         }
@@ -28,20 +28,37 @@
         "data": {
           "email": "E-postadress"
         }
+      },
+      "pick_hub": {
+        "title": "Välj HUB",
+        "description": "Dessa HUB:ar på ditt Cozify-konto är inte konfigurerade ännu. Adressen som visas är där HUB:en hittades i ditt nätverk; för en HUB utan adress frågas den härnäst.",
+        "data": {
+          "hub_id": "HUB",
+          "hub_ip": "Eller HUB:ens IP-adress"
+        },
+        "data_description": {
+          "hub_ip": "För att uppdatera adressen till en HUB som redan är konfigurerad, ange dess IP-adress här i stället för att välja."
+        }
       }
     },
     "error": {
-      "cannot_connect": "Anslutningen misslyckades. Kontrollera IP-adressen och nätverket.",
+      "cannot_connect": "Kunde inte ansluta till Cozify-molnet. Kontrollera nätverket och försök igen.",
       "invalid_auth": "Fel inloggningskod.",
       "no_hubs": "Inga HUB-enheter hittades på kontot.",
       "unknown": "Oväntat fel. Se loggarna.",
       "invalid_email": "Cozify-molnet godkände inte den här e-postadressen.",
-      "hub_not_on_account": "Den här HUB:en finns inte på Cozify-kontot du loggade in med."
+      "hub_not_on_account": "En HUB svarar på den här adressen, men den finns inte på det Cozify-konto du loggade in med.",
+      "hub_not_found": "Ingenting svarar på den här adressen. Kontrollera IP-adressen och att HUB:en finns i samma nätverk som Home Assistant.",
+      "not_a_hub": "Något svarar på den här adressen, men det är inte en Cozify HUB.",
+      "wrong_hub": "En annan HUB svarar på den här adressen. Ange adressen till den HUB du valde.",
+      "cloud_incomplete": "Cozify-molnet listade inte alla kontots HUB:ar. Försök igen om en stund.",
+      "no_choice": "Välj en HUB eller ange en IP-adress."
     },
     "abort": {
-      "already_configured": "Den här Cozify HUB är redan konfigurerad.",
+      "already_configured": "Denna Cozify HUB är redan konfigurerad. Dess adress har uppdaterats om den hade ändrats.",
       "reauth_successful": "Inloggningen lyckades.",
-      "hub_not_on_account": "Den här HUB:en finns inte på Cozify-kontot du loggade in med."
+      "hub_not_on_account": "Denna HUB finns inte på det Cozify-konto du loggade in med.",
+      "cloud_incomplete": "Cozify-molnet listade inte alla kontots HUB:ar. Försök igen om en stund."
     }
   }
 }

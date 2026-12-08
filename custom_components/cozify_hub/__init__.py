@@ -15,6 +15,7 @@ from .const import (
     CONF_CLOUD_TOKEN,
     CONF_CONNECTION_MODE,
     CONF_HUB_HOST,
+    CONF_HUB_ID,
     CONF_HUB_NAME,
     CONF_HUB_PORT,
     CONF_HUB_TOKEN,
@@ -22,6 +23,7 @@ from .const import (
     CONNECTION_MODE_CLOUD,
     CONNECTION_MODE_LOCAL,
     DOMAIN,
+    MANUFACTURER,
     PLATFORMS,
 )
 from .coordinator import CozifyHubCoordinator
@@ -69,9 +71,26 @@ async def async_setup_entry(hass: HomeAssistant, entry: CozifyHubConfigEntry) ->
     if api.hub_version and api.hub_version != entry.data.get(CONF_HUB_VERSION):
         hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_HUB_VERSION: api.hub_version})
     entry.runtime_data = coordinator
+    _register_hub_device(hass, entry, api)  # before the platforms: their devices are connected via the hub
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     _remove_entities_no_longer_made(hass, entry, coordinator)
     return True
+
+
+@callback
+def _register_hub_device(hass: HomeAssistant, entry: ConfigEntry, api: CozifyHubApi) -> None:
+    """The hub itself as a device, identified by its hub id; the devices connected to it point to it."""
+    hub_id = entry.data.get(CONF_HUB_ID) or entry.unique_id
+    if not hub_id:
+        return
+    dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, hub_id)},
+        name=api.hub_info.get("name") or entry.data.get(CONF_HUB_NAME) or entry.title,
+        manufacturer=MANUFACTURER,
+        model="Cozify HUB",
+        sw_version=api.hub_version,
+    )
 
 
 @callback
