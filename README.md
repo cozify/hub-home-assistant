@@ -29,6 +29,8 @@ Custom integration for Home Assistant for the **Cozify HUB** product family (ION
 the devices connected to the hub into Home Assistant. For the Cozify HAN meter reader, use the separate
 [Cozify HAN integration](https://github.com/cozify/han-home-assistant).
 
+The Cozify HUB is available at <https://www.cozify.fi/products/cozify-ion>.
+
 ## Features
 
 | Platform | Devices |
