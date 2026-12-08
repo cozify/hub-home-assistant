@@ -137,11 +137,21 @@ async def test_sign_in(session, aioclient_mock):
     assert keys_headers["Authorization"] == "cloud-token"
 
 
-@pytest.mark.parametrize("status", [401, 403, 404])
-async def test_the_fallback_address_is_tried_when_the_main_one_refuses(session, aioclient_mock, status):
-    aioclient_mock.get(f"{CLOUD}/user/hubkeys", status=status)
+@pytest.mark.parametrize("answer", [{"status": 401}, {"status": 403}, {"status": 404}, {"status": 408},
+                                    {"status": 503}, {"exc": TimeoutError()}, {"exc": aiohttp.ClientConnectionError()}])
+async def test_the_fallback_address_is_tried_when_the_main_one_refuses_or_fails(session, aioclient_mock, answer):
+    aioclient_mock.get(f"{CLOUD}/user/hubkeys", **answer)
     aioclient_mock.get(f"{CLOUD_LEGACY}/user/hubkeys", json={"hub-1": "key-1"})
-    assert await CozifyHubAuth(session).get_hub_keys("t") == {"hub-1": "key-1"}
+    auth = CozifyHubAuth(session)
+    assert await auth.get_hub_keys("t") == {"hub-1": "key-1"}
+    assert auth._urls[0] == CLOUD_LEGACY  # the cloud that answered stays first
+
+
+async def test_both_clouds_failing_is_a_connection_error(session, aioclient_mock):
+    aioclient_mock.get(f"{CLOUD}/user/hubkeys", exc=aiohttp.ClientConnectionError())
+    aioclient_mock.get(f"{CLOUD_LEGACY}/user/hubkeys", status=503)
+    with pytest.raises(CozifyHubConnectionError):
+        await CozifyHubAuth(session).get_hub_keys("t")
 
 
 @pytest.mark.parametrize(("answer", "error"), [

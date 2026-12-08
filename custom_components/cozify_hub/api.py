@@ -311,28 +311,35 @@ class CozifyHubAuth:
 
     async def _call(self, method: str, path: str, *, data: str | None = None,
                     headers: dict | None = None, as_json: bool = False) -> Any:
-        """Call the cloud, trying the other address if the first refuses the path; the one that answers stays first."""
+        """Call the cloud, trying the other address if the first refuses the path, fails or does not answer
+        (the account and the sign-in are the same on both); the one that answers stays first."""
         urls = list(self._urls)
-        status = 0
-        try:
-            for base in urls:
+        error: CozifyHubConnectionError | None = None
+        for base in urls:
+            last = base == urls[-1]
+            try:
                 async with self._session.request(method, f"{base}{path}", data=data,
                                                  headers=headers or {}, timeout=TIMEOUT) as resp:
                     status = resp.status
-                    if status in (401, 403, 404) and base != urls[-1]:
-                        continue
+                    if status in (401, 403, 404, 408) or status >= 500:
+                        if not last:
+                            continue
                     if status in (400, 401, 403):
                         raise CozifyHubAuthError(f"The Cozify cloud refused the request ({status})")
                     resp.raise_for_status()
                     self._urls = [base] + [url for url in urls if url != base]
                     return await resp.json(content_type=None) if as_json else await resp.text()
-        except TimeoutError as err:
-            raise CozifyHubConnectionError("Timeout calling the Cozify cloud") from err
-        except aiohttp.ClientResponseError as err:
-            raise CozifyHubConnectionError(f"The Cozify cloud answered {err.status}") from err
-        except aiohttp.ClientError as err:
-            raise CozifyHubConnectionError(f"Cozify cloud: {type(err).__name__}") from err
-        raise CozifyHubConnectionError(f"The Cozify cloud answered {status}")
+            except TimeoutError as err:
+                error = CozifyHubConnectionError("Timeout calling the Cozify cloud")
+                error.__cause__ = err
+            except aiohttp.ClientResponseError as err:
+                error = CozifyHubConnectionError(f"The Cozify cloud answered {err.status}")
+                error.__cause__ = err
+            except aiohttp.ClientError as err:
+                error = CozifyHubConnectionError(f"Cozify cloud: {type(err).__name__}")
+                error.__cause__ = err
+            _LOGGER.debug("Cozify cloud %s: %s", base, error)
+        raise error or CozifyHubConnectionError("No Cozify cloud address answered")
 
     async def request_otp(self, email: str) -> None:
         """Ask the cloud to mail a one-time sign-in code."""

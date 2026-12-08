@@ -383,3 +383,18 @@ async def test_the_only_new_hub_is_not_added_unasked_when_a_hub_is_set_up(hass, 
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"hub_ip": HUB_IP})
     assert result["type"] is FlowResultType.ABORT and result["reason"] == "already_configured"
     assert entry.data["hub_host"] == HUB_IP
+
+
+async def test_the_only_hub_is_not_added_unasked_when_a_cloud_did_not_answer(hass, aioclient_mock, hub_api):
+    """The other cloud's list is missing: the hub meant may be on it, so the hub found is offered, not added."""
+    aioclient_mock.post(f"{NEW}/user/requestlogin", text="")
+    aioclient_mock.post(f"{NEW}/user/emaillogin", text="cloud-token")
+    aioclient_mock.get(f"{NEW}/user/hubkeys", json={HUB_ID: hub_key(HUB_ID)})
+    aioclient_mock.get(f"{OLD}/user/hubkeys", status=503)
+    aioclient_mock.get(f"{NEW}/hub/lan_ip", json=[HUB_IP])
+    aioclient_mock.get(f"{OLD}/hub/lan_ip", json=[])
+    aioclient_mock.get(f"http://{HUB_IP}:8893/hub", **hub(HUB_ID))
+    result = await _to_hub_ip(hass)
+    assert result["step_id"] == "pick_hub"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"hub_id": HUB_ID})
+    assert result["type"] is FlowResultType.CREATE_ENTRY and result["result"].unique_id == HUB_ID
