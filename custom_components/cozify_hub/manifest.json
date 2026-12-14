@@ -2,7 +2,7 @@
   "domain": "cozify_hub",
   "name": "Cozify HUB",
   "codeowners": [
-    "Cozify Oy"
+    "@Cozify"
   ],
   "config_flow": true,
   "dependencies": [],
